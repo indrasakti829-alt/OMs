@@ -1,0 +1,2322 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>OFFICE MANAGEMENT SYSTEM — Inventory &amp; ISP Maps Terintegrasi</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logos/ims-icon.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="mobile-web-app-capable" content="yes" />
+
+  <!-- Tipografi Acuan Inventory Design Standard -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet GIS Engine (Modul ISP Maps) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Excel & KMZ Utilities (Import/Export ISP Maps & Laporan) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+
+  <!-- Stylesheet Utama (Acuan UI/UX Inventory + Scoped Maps/Dashboard/RBAC) -->
+  <link rel="stylesheet" href="/styles.css?v=20261130c" />
+
+  <!-- Guard anti-kedip saat reload jika sesi token sudah aktif -->
+  <script>
+    (function () {
+      try {
+        var hasUser = sessionStorage.getItem('oms_user') || sessionStorage.getItem('stokpintar_user');
+        var hasToken = sessionStorage.getItem('oms_token') || sessionStorage.getItem('stokpintar_token');
+        if (hasUser && hasToken) {
+          document.documentElement.classList.add('auth-booting');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <!-- Lucide Crisp Icon Library (Acuan Inventory UI) -->
+  <script src="https://unpkg.com/lucide@latest" defer onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js';s.onload=function(){if(window.lucide)window.lucide.createIcons();};document.head.appendChild(s);"></script>
+</head>
+<body>
+  <!-- Toast Notifikasi Global -->
+  <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
+
+  <!-- Background Watermark Halus Persisten (Tidak Menghalangi UI) -->
+  <div class="watermark-overlay no-print" aria-hidden="true">
+    <div class="watermark-pattern">
+      <span>OFFICE MANAGEMENT SYSTEM</span>
+      <span>SRI BARADA INDRA SAKTI</span>
+      <span>INVENTORY &bull; ISP MAPS</span>
+      <span>SRI BARADA INDRA SAKTI</span>
+      <span>OFFICE MANAGEMENT SYSTEM</span>
+      <span>INVENTORY &bull; ISP MAPS</span>
+      <span>OFFICE MANAGEMENT SYSTEM</span>
+      <span>SRI BARADA INDRA SAKTI</span>
+      <span>INVENTORY &bull; ISP MAPS</span>
+    </div>
+  </div>
+
+  <!-- ==================== HALAMAN 1: SINGLE LOGIN & REGISTRASI SAAS ==================== -->
+  <div id="login-screen" class="login-wrapper">
+    <canvas id="liquid-cursor-canvas" class="liquid-cursor-canvas" aria-hidden="true"></canvas>
+    <div class="login-bg-shapes" aria-hidden="true">
+      <div class="shape shape-1"></div>
+      <div class="shape shape-2"></div>
+      <div class="shape shape-3"></div>
+    </div>
+
+    <!-- Top Navigation Bar Publik -->
+    <nav class="public-navbar" id="public-navbar">
+      <div class="public-nav-brand">
+        <img src="/assets/logos/ims-icon.svg" alt="OMS Logo" style="width:32px; height:32px; border-radius:8px;" />
+        <span>OFFICE SYSTEM</span>
+      </div>
+      <div class="public-nav-links">
+        <button type="button" class="public-nav-btn active" data-pub-tab="login">Login Workspace</button>
+        <button type="button" class="public-nav-btn" data-pub-tab="pricing">Paket &amp; Harga</button>
+        <button type="button" class="public-nav-btn public-nav-cta" data-pub-tab="register">Daftar Gratis 10 Hari</button>
+      </div>
+    </nav>
+
+    <!-- Kontainer Split: Showcase Kiri + Form Login/Daftar Kanan -->
+    <div id="public-auth-container" class="login-split-container">
+      <!-- Panel Kiri: Brand Showcase (Struktur 100% Sesuai CSS Inventory) -->
+      <aside class="login-showcase" aria-label="Informasi Aplikasi">
+        <div>
+          <div class="showcase-top">
+            <div class="showcase-logo">
+              <img src="/assets/logos/ims-icon.svg" alt="OMS Logo" class="ims-logo-img" />
+            </div>
+            <div>
+              <span class="showcase-kicker">ONE INTEGRATED OFFICE SYSTEM</span>
+              <h2>OFFICE MANAGEMENT SYSTEM</h2>
+            </div>
+          </div>
+
+          <div class="showcase-hero">
+            <h1>Inventory Gudang &amp; Peta Infrastruktur ISP Dalam Satu Aplikasi.</h1>
+            <p>
+              Sistem operasional terpusat untuk manajemen stok barang gudang, data pelanggan GMDP &amp; GeNAP,
+              pemetaan fiber optik POP/ODC/ODP/OLT, serta inventory perangkat POP dengan kontrol hak akses terpadu.
+            </p>
+          </div>
+
+          <div class="showcase-illustration" aria-hidden="true">
+            <div class="illu-card illu-card-1">
+              <span class="illu-icon bg-emerald"><i data-lucide="package-check"></i></span>
+              <div>
+                <strong>Stok &amp; Transaksi Real-Time</strong>
+                <span>Barang masuk, dismantle, keluar &amp; laporan bulanan</span>
+              </div>
+            </div>
+            <div class="illu-card illu-card-2">
+              <span class="illu-icon bg-indigo"><i data-lucide="map-pinned"></i></span>
+              <div>
+                <strong>ISP Maps &amp; Monitor OLT</strong>
+                <span>Peta POP, ODC, ODP, jalur kabel &amp; perangkat POP</span>
+              </div>
+            </div>
+            <div class="illu-card illu-card-3">
+              <span class="illu-icon bg-amber"><i data-lucide="shield-check"></i></span>
+              <div>
+                <strong>Single Login &amp; RBAC Terpusat</strong>
+                <span>Satu sesi login untuk seluruh modul sesuai peran</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="showcase-footer">
+          <span>&copy; 2026 <strong>SRI BARADA INDRA SAKTI</strong> &bull; Inventory + ISP Maps Unified v2.0</span>
+        </div>
+      </aside>
+
+      <!-- Panel Kanan: Form Login & Form Daftar Workspace -->
+      <div class="login-form-panel">
+        <!-- Card Login -->
+        <div id="login-card-panel" class="login-card">
+          <div class="login-brand">
+            <div class="brand-logo">
+              <img src="/assets/logos/ims-icon.svg" class="ims-logo-img" alt="Logo Office Management System" />
+            </div>
+            <div>
+              <h2>Selamat Datang</h2>
+              <p>Masuk satu kali untuk mengakses seluruh modul operasional kantor</p>
+            </div>
+          </div>
+
+          <div id="login-error" class="alert alert-danger hidden"></div>
+
+          <form id="login-form" autocomplete="on">
+            <div class="form-group">
+              <label for="login-username">Username</label>
+              <div class="input-with-icon">
+                <i data-lucide="user" class="input-icon"></i>
+                <input
+                  type="text"
+                  id="login-username"
+                  placeholder="Masukkan username"
+                  autocomplete="username"
+                  required
+                />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="login-password">Password</label>
+              <div class="input-with-icon">
+                <i data-lucide="lock" class="input-icon"></i>
+                <input
+                  type="password"
+                  id="login-password"
+                  placeholder="Masukkan password"
+                  autocomplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  id="toggle-login-password"
+                  class="btn-toggle-pwd"
+                  aria-label="Tampilkan atau sembunyikan password"
+                  title="Tampilkan / Sembunyikan Password"
+                >
+                  <i data-lucide="eye"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="login-options-row">
+              <label class="checkbox-label">
+                <input type="checkbox" id="remember-username" />
+                <span>Ingat username saya</span>
+              </label>
+            </div>
+
+            <button type="submit" id="btn-login-submit" class="btn btn-primary btn-block btn-login-cta">
+              <span id="login-btn-text">Masuk ke Sistem</span>
+              <span id="login-btn-spinner" class="btn-spinner hidden" aria-hidden="true"></span>
+              <i data-lucide="arrow-right" class="btn-arrow-icon"></i>
+            </button>
+          </form>
+
+          <p class="auth-switch-text">
+            Belum memiliki workspace?
+            <button type="button" class="btn-link" id="btn-show-register">
+              Daftar &amp; Uji Coba Gratis 10 Hari &rarr;
+            </button>
+          </p>
+
+          <div class="login-footer">
+            <span id="connection-badge" class="badge badge-info">&#128260; Memeriksa koneksi server...</span>
+            <p class="login-session-hint">Single Login Terpusat &bull; Sesi otomatis terkunci demi keamanan</p>
+          </div>
+        </div>
+
+        <!-- Card Daftar Perusahaan / Free Trial 10 Hari -->
+        <div id="register-card-panel" class="login-card hidden">
+          <div class="login-brand">
+            <div class="brand-logo">
+              <img src="/assets/logos/ims-icon.svg" class="ims-logo-img" alt="Logo Office Management System" />
+            </div>
+            <div>
+              <h2>Buat Workspace Baru</h2>
+              <p>Uji coba gratis <strong>10 hari penuh</strong> — langsung aktif tanpa kartu kredit</p>
+            </div>
+          </div>
+
+          <div id="register-error" class="alert alert-danger hidden"></div>
+
+          <form id="register-form">
+            <div class="form-group">
+              <label for="reg-company">Nama Perusahaan / ISP / Usaha *</label>
+              <input type="text" id="reg-company" placeholder="Contoh: PT Nusantara Fiber" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-fullname">Nama Lengkap PIC *</label>
+              <input type="text" id="reg-fullname" placeholder="Nama lengkap penanggung jawab" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-email">Email Bisnis</label>
+              <input type="email" id="reg-email" placeholder="admin@perusahaan.com" />
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="reg-username">Username Admin *</label>
+                <input type="text" id="reg-username" placeholder="Minimal 3 karakter" required />
+              </div>
+              <div class="form-group">
+                <label for="reg-password">Password *</label>
+                <input type="password" id="reg-password" placeholder="Minimal 4 karakter" required />
+              </div>
+            </div>
+            <button type="submit" id="btn-register-submit" class="btn btn-primary btn-block btn-login-cta">
+              <span id="reg-btn-text">Aktifkan Uji Coba Gratis 10 Hari</span>
+              <i data-lucide="sparkles" class="btn-arrow-icon"></i>
+            </button>
+          </form>
+
+          <p class="auth-switch-text">
+            Sudah punya akun workspace?
+            <button type="button" class="btn-link" id="btn-back-to-login">
+              &larr; Kembali ke Halaman Login
+            </button>
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section Pricing Publik -->
+    <section id="public-pricing-section" class="public-pricing-section hidden">
+      <div class="pricing-header-box">
+        <span class="showcase-kicker">PILIHAN PAKET SAAS OFFICE SYSTEM</span>
+        <h2>Investasi Terjangkau untuk Operasional Terintegrasi</h2>
+        <p>Setiap pendaftaran baru otomatis mendapatkan masa <strong>Uji Coba Gratis 10 Hari (Starter Plan)</strong>.</p>
+        <div class="billing-toggle-wrap">
+          <button type="button" class="billing-toggle-btn active" data-cycle="monthly">Bulanan</button>
+          <button type="button" class="billing-toggle-btn" data-cycle="yearly">Tahunan (Hemat 20%)</button>
+        </div>
+      </div>
+      <div id="public-plans-grid" class="pricing-cards-grid"></div>
+    </section>
+  </div>
+
+  <!-- ==================== HALAMAN 2: APLIKASI UTAMA TERINTEGRASI ==================== -->
+  <div id="app-screen" class="app-layout hidden">
+    <!-- Backdrop Gelap Sidebar Mobile -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Sidebar Navigasi Utama (Acuan UI Inventory) -->
+    <aside id="app-sidebar" class="sidebar no-print">
+      <div class="sidebar-header">
+        <div class="brand-logo-sm">
+          <img src="/assets/logos/ims-icon.svg" class="ims-sidebar-icon" alt="OMS Logo" />
+        </div>
+        <div class="sidebar-brand-text">
+          <h4>OFFICE SYSTEM</h4>
+          <span class="sidebar-subtitle">Inventory &amp; ISP Maps</span>
+        </div>
+        <button
+          type="button"
+          id="btn-toggle-sidebar"
+          class="btn-sidebar-collapse"
+          title="Ciutkan / Perluas Menu Samping"
+          aria-label="Toggle Sidebar"
+        >
+          <i data-lucide="panel-left-close"></i>
+        </button>
+        <button
+          type="button"
+          id="btn-close-mobile-menu"
+          class="btn-close-mobile-menu"
+          title="Tutup Menu"
+          aria-label="Tutup Menu"
+        >
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <!-- GROUP: DASHBOARD -->
+        <div class="sidebar-divider">Dashboard</div>
+        <button type="button" class="nav-item active" data-view="overview" data-perm="dashboard.view" data-tooltip="Dashboard Utama">
+          <span class="nav-icon"><i data-lucide="layout-dashboard"></i></span>
+          <span class="nav-label">Overview</span>
+        </button>
+
+        <!-- GROUP: INVENTORY MANAGEMENT -->
+        <div class="sidebar-divider">Inventory</div>
+        <button type="button" class="nav-item" data-view="daily" data-perm="inventory.view" data-tooltip="Barang Masuk / Keluar">
+          <span class="nav-icon"><i data-lucide="package"></i></span>
+          <span class="nav-label">Barang Masuk / Keluar</span>
+        </button>
+        <button type="button" class="nav-item" data-view="monthly" data-perm="inventory.view" data-tooltip="Resume Bulanan">
+          <span class="nav-icon"><i data-lucide="bar-chart-3"></i></span>
+          <span class="nav-label">Resume Bulanan</span>
+        </button>
+        <button type="button" class="nav-item" data-view="master" data-perm="inventory.view" data-tooltip="Data &amp; Stok Barang">
+          <span class="nav-icon"><i data-lucide="boxes"></i></span>
+          <span class="nav-label">Data &amp; Stok Barang</span>
+        </button>
+        <button type="button" class="nav-item" data-view="gmdp" data-perm="customers_folder.view" data-tooltip="Pelanggan GMDP">
+          <span class="nav-icon"><i data-lucide="building-2"></i></span>
+          <span class="nav-label">Pelanggan GMDP</span>
+        </button>
+        <button type="button" class="nav-item" data-view="genap" data-perm="customers_folder.view" data-tooltip="Pelanggan GeNAP">
+          <span class="nav-icon"><i data-lucide="network"></i></span>
+          <span class="nav-label">Pelanggan GeNAP</span>
+        </button>
+
+        <!-- GROUP: ISP MAPS -->
+        <div class="sidebar-divider">ISP Maps</div>
+        <button type="button" class="nav-item" data-view="maps-network" data-perm="maps.view" data-tooltip="Network Map">
+          <span class="nav-icon"><i data-lucide="map"></i></span>
+          <span class="nav-label">Network Map</span>
+        </button>
+        <button type="button" class="nav-item" data-view="maps-assets" data-perm="maps.view" data-tooltip="POP, ODC, ODP &amp; Kabel">
+          <span class="nav-icon"><i data-lucide="map-pin"></i></span>
+          <span class="nav-label">POP, ODC, ODP &amp; Kabel</span>
+        </button>
+        <button type="button" class="nav-item" data-view="maps-olt" data-perm="olt.view" data-tooltip="Monitor OLT &amp; ONU">
+          <span class="nav-icon"><i data-lucide="radio-tower"></i></span>
+          <span class="nav-label">Monitor OLT &amp; ONU</span>
+        </button>
+        <button type="button" class="nav-item" data-view="pop-inventory" data-perm="pop.view" data-tooltip="Inventory Perangkat POP">
+          <span class="nav-icon"><i data-lucide="server"></i></span>
+          <span class="nav-label">Inventory Perangkat POP</span>
+        </button>
+
+        <!-- GROUP: MANAGEMENT -->
+        <div class="sidebar-divider">Management</div>
+        <button type="button" class="nav-item" data-view="users" data-perm="users.manage" data-tooltip="User &amp; Role Permission">
+          <span class="nav-icon"><i data-lucide="shield-check"></i></span>
+          <span class="nav-label">User &amp; Role Permission</span>
+        </button>
+        <button type="button" class="nav-item" data-view="logs" data-perm="logs.view" data-tooltip="Activity Log &amp; Approval">
+          <span class="nav-icon"><i data-lucide="scroll-text"></i></span>
+          <span class="nav-label">Activity Log <span id="sidebar-pending-del-badge" class="badge badge-out sidebar-sub-badge hidden">0</span></span>
+        </button>
+
+        <!-- GROUP: SETTINGS -->
+        <div class="sidebar-divider">Settings</div>
+        <button type="button" class="nav-item" data-view="settings" data-tooltip="Pengaturan &amp; Backup">
+          <span class="nav-icon"><i data-lucide="settings"></i></span>
+          <span class="nav-label">Pengaturan &amp; Backup</span>
+        </button>
+        <button type="button" class="nav-item" data-view="subscription" data-perm="settings.manage" data-tooltip="Langganan &amp; Paket">
+          <span class="nav-icon"><i data-lucide="credit-card"></i></span>
+          <span class="nav-label">Langganan &amp; Paket</span>
+        </button>
+        <button type="button" class="nav-item platform-admin-only hidden" data-view="saas-admin" data-tooltip="Platform SaaS Admin">
+          <span class="nav-icon"><i data-lucide="crown"></i></span>
+          <span class="nav-label">Platform SaaS Admin</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-card">
+          <div class="user-avatar" id="current-user-avatar">U</div>
+          <div class="user-info">
+            <strong id="current-user-name">-</strong>
+            <span id="current-user-role" class="badge badge-role">-</span>
+          </div>
+        </div>
+        <button type="button" id="btn-logout" class="btn btn-sm btn-danger-outline btn-block" title="Keluar / Logout">
+          <i data-lucide="log-out" style="width:14px; height:14px;"></i>
+          <span class="logout-label">Keluar</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Konten Utama -->
+    <main class="main-content">
+      <!-- Top Header Bar (Acuan UI Inventory) -->
+      <header class="topbar no-print">
+        <div class="topbar-left">
+          <button
+            type="button"
+            id="btn-mobile-menu"
+            class="btn-mobile-menu"
+            title="Buka Menu Navigasi"
+            aria-label="Buka Menu Navigasi"
+          >
+            <i data-lucide="menu"></i>
+          </button>
+          <div>
+            <div class="topbar-breadcrumb" id="page-breadcrumb">
+              <i data-lucide="home"></i>
+              <span id="breadcrumb-module">Dashboard</span>
+              <i data-lucide="chevron-right"></i>
+              <span id="breadcrumb-current">Overview Operasional</span>
+            </div>
+            <h1 id="page-title">Overview Operasional</h1>
+            <p id="page-subtitle" class="text-muted">Ringkasan operasional Inventory, Pelanggan &amp; Infrastruktur ISP Maps</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <!-- Lonceng Notifikasi Stok Habis & Menipis -->
+          <div class="notif-wrapper" id="low-stock-notif-wrapper" data-perm="inventory.view">
+            <button
+              type="button"
+              id="btn-low-stock-notif"
+              class="btn-notif-bell"
+              title="Notifikasi Stok Habis &amp; Menipis"
+              aria-label="Notifikasi Stok Habis &amp; Menipis"
+            >
+              <i data-lucide="bell"></i>
+              <span id="notif-low-count" class="notif-badge hidden">0</span>
+            </button>
+            <div id="low-stock-popover" class="notif-popover hidden">
+              <div class="notif-popover-header">
+                <div>
+                  <strong>&#9888;&#65039; Peringatan Stok Gudang</strong>
+                  <div class="text-muted text-sm">Barang habis (0) &amp; stok menipis</div>
+                </div>
+                <span class="badge badge-warning" id="notif-popover-badge">0 Barang</span>
+              </div>
+              <div id="low-stock-popover-list" class="notif-popover-body"></div>
+              <div class="notif-popover-footer">
+                <button type="button" class="btn btn-outline btn-sm btn-block" id="btn-notif-goto-items">
+                  &#128230; Lihat di Master Barang
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <span id="storage-mode-indicator" class="badge badge-info">&#9729;&#65039; Cloud Terintegrasi</span>
+          <span id="current-date-display" class="date-pill">-</span>
+        </div>
+      </header>
+
+      <!-- Banner Status Trial / Langganan Workspace -->
+      <div id="trial-status-banner" class="trial-banner hidden no-print">
+        <div class="trial-banner-text">
+          <strong id="trial-banner-title">Informasi Langganan</strong>
+          <span id="trial-banner-msg"></span>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" id="btn-trial-upgrade" data-perm="settings.manage">
+          Upgrade / Perpanjang
+        </button>
+      </div>
+
+      <!-- ==================== VIEW 0: DASHBOARD UTAMA ==================== -->
+      <section id="view-overview" class="view-section">
+        <div class="card mb-20">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>Selamat Datang, <span id="overview-welcome-name">Administrator</span></h3>
+              <span class="text-muted text-sm">Pusat kendali terpadu untuk Inventory Gudang, Pelanggan, Peta Fiber Optik &amp; Perangkat POP</span>
+            </div>
+            <span class="date-pill" id="overview-last-sync">Memuat ringkasan...</span>
+          </div>
+          <div class="card-body">
+            <div id="overview-quick-access" class="qa-grid"></div>
+          </div>
+        </div>
+
+        <!-- Ringkasan Inventory Management -->
+        <div id="overview-inventory-section" class="card mb-20">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128230; Ringkasan Inventory Management</h3>
+              <span class="text-muted text-sm">Data aktual stok gudang, mutasi harian, dan pemantauan stok minimum</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" data-view="daily" data-perm="inventory.view">
+              Buka Modul Inventory &rarr;
+            </button>
+          </div>
+          <div class="card-body">
+            <div id="overview-inventory-kpis" class="stats-grid"></div>
+            <div style="margin-top:6px;">
+              <strong class="text-sm text-muted">Pantauan Stok Minimum:</strong>
+              <div id="overview-low-stock-list" style="margin-top:8px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ringkasan ISP Maps & POP -->
+        <div id="overview-maps-section" class="card mb-20">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128506;&#65039; Ringkasan Infrastruktur ISP Maps &amp; POP</h3>
+              <span class="text-muted text-sm">Lokasi POP, ODC, ODP, pelanggan terpetakan, status OLT &amp; perangkat POP</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" data-view="maps-network" data-perm="maps.view">
+              Buka Network Map &rarr;
+            </button>
+          </div>
+          <div class="card-body">
+            <div id="overview-maps-kpis" class="stats-grid" style="margin-bottom:0;"></div>
+          </div>
+        </div>
+
+        <!-- Aktivitas Terbaru Lintas Modul -->
+        <div class="card">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128220; Aktivitas Terbaru (Semua Modul)</h3>
+              <span class="text-muted text-sm">Rekap transaksi inventaris dan pembaruan infrastruktur jaringan terbaru</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" data-view="logs" data-perm="logs.view">
+              Lihat Semua Log
+            </button>
+          </div>
+          <div class="table-responsive">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Waktu</th>
+                  <th>Modul</th>
+                  <th>Petugas</th>
+                  <th>Target</th>
+                  <th>Detail Aktivitas</th>
+                </tr>
+              </thead>
+              <tbody id="overview-activity-tbody">
+                <tr><td colspan="5" class="text-center text-muted">Memuat aktivitas...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 1: BARANG MASUK / KELUAR HARIAN ==================== -->
+      <section id="view-daily" class="view-section hidden">
+        <!-- Peringatan Stok Rendah -->
+        <div id="low-stock-banner" class="alert alert-warning hidden">
+          <strong>&#9888;&#65039; Peringatan Stok Minimum:</strong>
+          <span id="low-stock-list"></span>
+        </div>
+
+        <!-- Filter Kategori KPI Statistik -->
+        <div class="daily-stats-toolbar">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
+            <label for="daily-stats-category-filter"><strong>&#127991;&#65039; Kategori Statistik Atas:</strong></label>
+            <select id="daily-stats-category-filter" style="min-width:210px; font-weight:600">
+              <option value="ALL">Semua Kategori Barang</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Kartu Statistik Ringkas -->
+        <div class="stats-grid" id="daily-stats-grid">
+          <div class="stat-card stat-in">
+            <div class="stat-label" id="stat-label-in">Barang Masuk (Bulan Dipilih)</div>
+            <div class="stat-value text-success" id="stat-today-in">+0</div>
+            <div class="stat-meta" id="stat-today-in-tx">0 transaksi</div>
+          </div>
+          <div class="stat-card stat-dismantle">
+            <div class="stat-label" id="stat-label-dismantle">Dismantle / Tarik Ulang (+)</div>
+            <div class="stat-value text-dismantle" id="stat-today-dismantle">+0</div>
+            <div class="stat-meta" id="stat-today-dismantle-tx">0 dismantle</div>
+          </div>
+          <div class="stat-card stat-out">
+            <div class="stat-label" id="stat-label-out">Barang Keluar (Bulan Dipilih)</div>
+            <div class="stat-value text-danger" id="stat-today-out">-0</div>
+            <div class="stat-meta" id="stat-today-out-tx">0 transaksi</div>
+          </div>
+          <div class="stat-card stat-warning">
+            <div class="stat-label" id="stat-label-low">Stok Minimum / Habis</div>
+            <div class="stat-value text-warning" id="stat-low-stock">0</div>
+            <div class="stat-meta" id="total-all-stock-badge">Total Fisik: 0 Unit</div>
+          </div>
+        </div>
+
+        <!-- Rincian Stok per Kategori -->
+        <div class="card mb-20">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128230; Rincian Stok Barang per Kategori</h3>
+              <span class="text-muted text-sm">Cari atau centang kategori di bawah untuk memeriksa total &amp; rincian barang per kategori</span>
+            </div>
+            <div class="filter-bar">
+              <div class="cat-dropdown-wrapper" id="daily-category-dropdown">
+                <button type="button" class="btn btn-outline btn-sm cat-dropdown-btn" id="btn-daily-cat-dropdown">
+                  <span>&#128203; Filter: <strong id="daily-cat-dropdown-label">Semua Kategori</strong></span>
+                  <span style="font-size:10px">&#9660;</span>
+                </button>
+                <div class="cat-dropdown-menu hidden" id="daily-category-dropdown-menu">
+                  <div class="cat-dropdown-actions">
+                    <button type="button" id="btn-daily-cat-check-all">Pilih Semua</button>
+                    <button type="button" id="btn-daily-cat-uncheck-all">Kosongkan</button>
+                  </div>
+                  <div class="cat-dropdown-list" id="daily-category-checkboxes"></div>
+                </div>
+              </div>
+              <input type="text" id="daily-category-search" placeholder="&#128269; Cari kategori / barang..." style="min-width:190px" />
+              <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-daily-cat">&#128065;&#65039; Tampilkan</button>
+            </div>
+          </div>
+          <div class="card-body hidden" id="daily-category-stock-body">
+            <div id="daily-category-stock-grid" class="category-stock-grid"></div>
+          </div>
+        </div>
+
+        <div class="daily-grid">
+          <!-- Form Input Transaksi -->
+          <div class="card" id="tx-form-card" data-any-perm="inventory.create,inventory.edit">
+            <div class="card-header">
+              <h3>&#10133; Catat Barang Masuk / Keluar</h3>
+            </div>
+            <form id="tx-form" class="card-body">
+              <div class="form-group">
+                <label>Jenis Transaksi</label>
+                <div class="type-selector type-selector-3">
+                  <label class="type-option type-in active" id="label-tx-in">
+                    <input type="radio" name="tx-type" value="IN" checked />
+                    <span>&#128229; Masuk (+)</span>
+                  </label>
+                  <label class="type-option type-dismantle" id="label-tx-dismantle">
+                    <input type="radio" name="tx-type" value="DISMANTLE" />
+                    <span>&#128295; Dismantle (+)</span>
+                  </label>
+                  <label class="type-option type-out" id="label-tx-out">
+                    <input type="radio" name="tx-type" value="OUT" />
+                    <span>&#128228; Keluar (-)</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="tx-item">Pilih Barang</label>
+                <select id="tx-item" required></select>
+                <small id="tx-item-stock-hint" class="form-hint"></small>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="tx-quantity">Jumlah</label>
+                  <input type="number" id="tx-quantity" min="1" value="1" required />
+                </div>
+                <div class="form-group">
+                  <label for="tx-date">Tanggal</label>
+                  <input type="date" id="tx-date" required />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="tx-reason">Alasan / Kategori Mutasi</label>
+                <select id="tx-reason" required></select>
+              </div>
+
+              <div id="tx-sell-price-group" class="form-row hidden">
+                <div class="form-group">
+                  <label for="tx-sell-price">Harga Jual Satuan (Rp)</label>
+                  <input type="number" id="tx-sell-price" min="0" value="0" />
+                </div>
+                <div class="form-group">
+                  <label>Estimasi Total</label>
+                  <div id="tx-sell-total-hint" class="badge badge-info" style="margin-top:6px;">Total Penjualan: <strong>Rp 0</strong></div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="tx-notes">Catatan / Keterangan</label>
+                <input type="text" id="tx-notes" placeholder="Contoh: Pemasangan ODP-03 atau Restok Gudang" />
+              </div>
+
+              <button type="submit" id="btn-tx-submit" class="btn btn-primary btn-block">Simpan Transaksi</button>
+            </form>
+          </div>
+
+          <!-- Tabel Riwayat Transaksi Harian -->
+          <div class="card">
+            <div class="card-header card-header-flex">
+              <h3>&#128203; Riwayat Transaksi Harian</h3>
+              <div class="filter-bar">
+                <input type="month" id="filter-date" title="Filter Bulan &amp; Tahun" style="display:none" />
+                <select id="filter-month-select" title="Pilih Bulan" style="width:120px">
+                  <option value="">Semua Bulan</option>
+                  <option value="01">Januari</option><option value="02">Februari</option><option value="03">Maret</option>
+                  <option value="04">April</option><option value="05">Mei</option><option value="06">Juni</option>
+                  <option value="07">Juli</option><option value="08">Agustus</option><option value="09">September</option>
+                  <option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option>
+                </select>
+                <select id="filter-year-select" title="Pilih Tahun" style="width:92px"></select>
+                <select id="filter-type">
+                  <option value="ALL">Semua Tipe</option>
+                  <option value="IN">Barang Masuk (+)</option>
+                  <option value="OUT">Barang Keluar (-)</option>
+                </select>
+                <input type="text" id="filter-tx-search" placeholder="&#128269; Cari SKU / barang / catatan..." style="min-width:175px" />
+                <button type="button" class="btn btn-outline btn-sm" id="btn-daily-all-dates">Semua Bulan</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-export-daily-excel" data-perm="inventory.export">&#128229; Excel</button>
+                <button type="button" class="btn btn-danger-outline btn-sm" id="btn-bulk-delete-tx" disabled data-perm="inventory.edit">
+                  &#128465;&#65039; Hapus (<span id="selected-tx-count">0</span>)
+                </button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th style="width:36px" class="text-center"><input type="checkbox" id="select-all-tx" /></th>
+                    <th>Tanggal</th>
+                    <th>Nama Barang</th>
+                    <th>Status</th>
+                    <th>Jumlah</th>
+                    <th>Alasan / Kategori</th>
+                    <th>Keterangan</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="tx-table-body"></tbody>
+              </table>
+            </div>
+            <div id="tx-pagination" class="table-pagination"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: RESUME BULANAN ==================== -->
+      <section id="view-monthly" class="view-section hidden">
+        <div class="print-only print-header">
+          <h2>LAPORAN RESUME STOK BARANG BULANAN</h2>
+          <p id="print-period-label">Periode: -</p>
+          <p id="print-meta-label">-</p>
+          <hr />
+        </div>
+
+        <div class="card mb-20 no-print">
+          <div class="card-body monthly-toolbar">
+            <div class="monthly-picker-group">
+              <label><strong>Periode Laporan:</strong></label>
+              <input type="month" id="report-month" style="display:none" />
+              <select id="report-month-select" style="width:140px; font-weight:600">
+                <option value="01">Januari</option><option value="02">Februari</option><option value="03">Maret</option>
+                <option value="04">April</option><option value="05">Mei</option><option value="06">Juni</option>
+                <option value="07">Juli</option><option value="08">Agustus</option><option value="09">September</option>
+                <option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option>
+              </select>
+              <select id="report-year-select" style="width:100px; font-weight:600"></select>
+            </div>
+            <div class="monthly-actions">
+              <button type="button" class="btn btn-outline" id="btn-export-csv" data-perm="inventory.export">&#128229; Export Excel / CSV</button>
+              <button type="button" class="btn btn-primary" id="btn-print-report">&#128424;&#65039; Cetak / Simpan PDF</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ringkasan Stok Akhir per Kategori -->
+        <div class="card mb-20">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#127991;&#65039; Ringkasan Stok Akhir Bulan per Kategori</h3>
+              <span class="badge badge-info" id="monthly-total-stock-badge">Total Stok Akhir: 0 Unit</span>
+            </div>
+            <div class="filter-bar no-print">
+              <div class="cat-dropdown-wrapper" id="monthly-category-dropdown">
+                <button type="button" class="btn btn-outline btn-sm cat-dropdown-btn" id="btn-monthly-cat-dropdown">
+                  <span>&#128203; Filter: <strong id="monthly-cat-dropdown-label">Semua Kategori</strong></span>
+                  <span style="font-size:10px">&#9660;</span>
+                </button>
+                <div class="cat-dropdown-menu hidden" id="monthly-category-dropdown-menu">
+                  <div class="cat-dropdown-actions">
+                    <button type="button" id="btn-monthly-cat-check-all">Pilih Semua</button>
+                    <button type="button" id="btn-monthly-cat-uncheck-all">Kosongkan</button>
+                  </div>
+                  <div class="cat-dropdown-list" id="monthly-category-checkboxes"></div>
+                </div>
+              </div>
+              <input type="text" id="monthly-category-search" placeholder="&#128269; Cari kategori..." style="min-width:170px" />
+              <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-monthly-cat">&#128065;&#65039; Tampilkan</button>
+            </div>
+          </div>
+          <div class="card-body hidden" id="monthly-category-stock-body">
+            <div id="monthly-category-stock-grid" class="category-stock-grid"></div>
+          </div>
+        </div>
+
+        <!-- Rekap Kategori Alasan & Harian -->
+        <div class="monthly-subgrid mb-20">
+          <div class="card">
+            <div class="card-header">
+              <h3>&#128202; Ringkasan Berdasarkan Alasan</h3>
+            </div>
+            <div id="reason-breakdown-container" class="card-body"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>&#128197; Rekap Harian dalam Bulan Ini</h3>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-sm">
+                <thead>
+                  <tr>
+                    <th>Tanggal</th>
+                    <th>Transaksi</th>
+                    <th class="text-success">Masuk Reg</th>
+                    <th class="text-dismantle">Dismantle</th>
+                    <th class="text-danger">Keluar</th>
+                    <th>Selisih Bersih</th>
+                  </tr>
+                </thead>
+                <tbody id="daily-summary-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabel Resume Bulanan per Barang -->
+        <div class="card">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128200; Resume Pergerakan Stok per Barang</h3>
+              <span class="text-muted text-sm">Rumus: Stok Akhir = Stok Awal + Total Masuk - Total Keluar</span>
+            </div>
+            <div class="filter-bar no-print">
+              <input type="text" id="search-monthly-item" placeholder="&#128269; Cari barang / SKU..." />
+              <select id="monthly-items-page-size" style="width:auto">
+                <option value="20" selected>20 / hal</option>
+                <option value="50">50 / hal</option>
+                <option value="ALL">Semua</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-bordered">
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Nama Barang</th>
+                  <th>Kategori</th>
+                  <th class="text-right">Stok Awal</th>
+                  <th class="text-right text-success">Masuk Reg</th>
+                  <th class="text-right text-dismantle">Dismantle</th>
+                  <th class="text-right text-success">Total Masuk</th>
+                  <th class="text-right">Terpasang</th>
+                  <th class="text-right">Terjual</th>
+                  <th class="text-right">Rusak/Hilang</th>
+                  <th class="text-right text-danger">Total Keluar</th>
+                  <th class="text-right">Selisih Bersih</th>
+                  <th class="text-right"><strong>Stok Akhir</strong></th>
+                </tr>
+              </thead>
+              <tbody id="monthly-items-tbody"></tbody>
+              <tfoot id="monthly-items-tfoot"></tfoot>
+            </table>
+          </div>
+          <div id="monthly-items-pagination" class="table-pagination"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: DATA & STOK BARANG ==================== -->
+      <section id="view-master" class="view-section hidden">
+        <div class="card">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128451;&#65039; Data &amp; Stok Barang</h3>
+              <span class="text-muted text-sm">Daftar seluruh barang, batas stok minimum, dan stok tersedia saat ini</span>
+            </div>
+            <div class="filter-bar">
+              <input type="text" id="search-item" placeholder="&#128269; Cari kode atau nama barang..." />
+              <select id="items-category-filter" style="min-width:160px">
+                <option value="ALL">Semua Kategori</option>
+              </select>
+              <select id="items-page-size" style="width:auto">
+                <option value="20" selected>20 / hal</option>
+                <option value="50">50 / hal</option>
+                <option value="ALL">Semua</option>
+              </select>
+              <button type="button" class="btn btn-primary" id="btn-open-item-modal" data-perm="inventory.create">
+                + Tambah Barang Baru
+              </button>
+              <button type="button" class="btn btn-danger-outline" id="btn-bulk-delete-items" disabled data-perm="inventory.edit">
+                &#128465;&#65039; Hapus (<span id="selected-items-count">0</span>)
+              </button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th style="width:36px" class="text-center"><input type="checkbox" id="select-all-items" /></th>
+                  <th>SKU</th>
+                  <th>Nama Barang</th>
+                  <th>Kategori</th>
+                  <th>Satuan</th>
+                  <th class="text-right">Min. Alert</th>
+                  <th class="text-right">Stok Saat Ini</th>
+                  <th>Status</th>
+                  <th>Notif WA</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="items-table-body"></tbody>
+            </table>
+          </div>
+          <div id="items-pagination" class="table-pagination"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: DATA PELANGGAN (GMDP & GENAP) ==================== -->
+      <section id="view-customers" class="view-section hidden">
+        <div class="folder-banner mb-20" id="folder-identity-banner">
+          <div class="folder-banner-left">
+            <div class="folder-icon-box" id="folder-icon-box"><i data-lucide="building-2"></i></div>
+            <div>
+              <div class="folder-badge-row">
+                <span class="badge badge-gmdp" id="folder-code-badge">DATA PELANGGAN &bull; TERPISAH</span>
+                <code id="active-folder-banner">GMDP</code>
+              </div>
+              <h2 id="folder-title-heading">Pelanggan GMDP</h2>
+              <p class="text-muted text-sm" id="folder-desc-text">Pelanggan aktif, rekap trafik masuk &amp; keluar per bulan dan per tahun.</p>
+            </div>
+          </div>
+          <div class="folder-switch-box no-print">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-switch-folder-gmdp">Buka GMDP</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-switch-folder-genap">Buka GeNAP</button>
+          </div>
+        </div>
+
+        <div class="card mb-20 no-print">
+          <div class="card-body monthly-toolbar">
+            <div class="monthly-picker-group">
+              <label for="cust-year-select"><strong>Tahun:</strong></label>
+              <select id="cust-year-select" style="width:110px; font-weight:700"></select>
+              <label for="cust-month"><strong>Bulan Fokus:</strong></label>
+              <input type="month" id="cust-month" />
+            </div>
+            <div class="monthly-actions" style="flex-wrap:wrap">
+              <button type="button" class="btn btn-primary" id="btn-open-month-modal">&#9999;&#65039; Tambah / Edit Bulan Manual</button>
+              <button type="button" class="btn btn-primary" id="btn-open-year-modal">&#10133; Tambah / Edit Tahun Manual</button>
+              <button type="button" class="btn btn-outline" id="btn-set-base-customers" data-perm="customers_folder.edit">
+                &#9881;&#65039; Pelanggan Awal (<span id="base-folder-label">0</span>)
+              </button>
+              <button type="button" class="btn btn-outline" id="btn-export-cust-csv" data-perm="customers_folder.export">&#128229; CSV Bulanan</button>
+              <button type="button" class="btn btn-outline" id="btn-export-cust-yearly-csv" data-perm="customers_folder.export">&#128229; CSV Tahunan</button>
+              <button type="button" class="btn btn-outline" id="btn-print-cust">&#128424;&#65039; Cetak</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">Total Pelanggan Aktif</div>
+            <div class="stat-value" id="cust-total-badge">0</div>
+            <div class="stat-meta">Akumulasi pelanggan aktif folder terpilih</div>
+          </div>
+          <div class="stat-card stat-in">
+            <div class="stat-label">Masuk Bulan Ini</div>
+            <div class="stat-value text-success" id="cust-month-in">+0</div>
+            <div class="stat-meta">Penambahan pelanggan pada bulan fokus</div>
+          </div>
+          <div class="stat-card stat-out">
+            <div class="stat-label">Berhenti Bulan Ini</div>
+            <div class="stat-value text-danger" id="cust-month-out">-0</div>
+            <div class="stat-meta">Pengurangan pelanggan pada bulan fokus</div>
+          </div>
+        </div>
+
+        <!-- Grafik Trafik Naik Turun Pelanggan Bulanan -->
+        <div class="card mb-20">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128200; Grafik Trafik Naik Turun Pelanggan Bulanan (<span id="cust-chart-scope">GMDP</span> &mdash; <span id="cust-chart-year">2026</span>)</h3>
+              <span class="text-muted text-sm">Klik kartu bulan untuk memfokuskan log dan rekap pada bulan tersebut</span>
+            </div>
+            <div class="chart-legend">
+              <span class="legend-item"><i class="dot dot-in"></i> Masuk (+)</span>
+              <span class="legend-item"><i class="dot dot-out"></i> Keluar (-)</span>
+              <span class="legend-item"><i class="dot dot-total"></i> Total Akhir</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="customer-traffic-chart" class="traffic-chart-grid"></div>
+          </div>
+        </div>
+
+        <!-- Grafik Trafik Tahunan -->
+        <div class="card mb-20">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#127942; Grafik Perbandingan Trafik Tahunan (<span id="cust-yearly-chart-scope">GMDP</span>)</h3>
+              <span class="text-muted text-sm">Pertumbuhan pelanggan per tahun (klik kartu tahun untuk berpindah tahun)</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="customer-yearly-chart" class="yearly-chart-grid"></div>
+          </div>
+        </div>
+
+        <div class="daily-grid mb-20">
+          <div class="card no-print" data-perm="customers_folder.edit">
+            <div class="card-header">
+              <h3>&#10133; Catat Perubahan Pelanggan</h3>
+            </div>
+            <form id="cust-form" class="card-body">
+              <div class="form-group">
+                <label>Status Perubahan</label>
+                <div class="type-selector">
+                  <label class="type-option type-in active" id="label-cust-in">
+                    <input type="radio" name="cust-type" value="IN" checked />
+                    <span>&#128994; Pelanggan Masuk (+)</span>
+                  </label>
+                  <label class="type-option type-out" id="label-cust-out">
+                    <input type="radio" name="cust-type" value="OUT" />
+                    <span>&#128308; Pelanggan Keluar (-)</span>
+                  </label>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group"><label for="cust-date">Tanggal</label><input type="date" id="cust-date" required /></div>
+                <div class="form-group"><label for="cust-count">Jumlah</label><input type="number" id="cust-count" min="1" value="1" required /></div>
+              </div>
+              <div class="form-group"><label for="cust-category">Kategori / Alasan</label><select id="cust-category" required></select></div>
+              <div class="form-group"><label for="cust-info">Nama / Area / Keterangan</label><input type="text" id="cust-info" placeholder="Info pelanggan atau area" /></div>
+              <button type="submit" class="btn btn-primary btn-block">Simpan Update Pelanggan</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header card-header-flex">
+              <div>
+                <h3>&#128203; Riwayat Harian Pelanggan</h3>
+                <span class="text-muted text-sm">Log masuk &amp; keluar pada bulan terpilih</span>
+              </div>
+              <div class="filter-bar no-print">
+                <input type="date" id="cust-filter-date" />
+                <select id="cust-filter-type"><option value="ALL">Semua</option><option value="IN">Masuk (+)</option><option value="OUT">Keluar (-)</option></select>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-cust-all-dates">Semua Tanggal</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="table">
+                <thead><tr><th>Tanggal</th><th>Tipe</th><th>Jumlah</th><th>Kategori</th><th>Keterangan</th><th>Petugas</th><th>Aksi</th></tr></thead>
+                <tbody id="cust-logs-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="monthly-subgrid">
+          <div class="card">
+            <div class="card-header card-header-flex">
+              <h3>&#128202; Rekap Bulanan Pelanggan</h3>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-bordered">
+                <thead><tr><th>Bulan</th><th class="text-right">Awal</th><th class="text-right text-success">Masuk</th><th class="text-right text-danger">Keluar</th><th class="text-right">Net</th><th class="text-right">Akhir</th><th class="no-print">Aksi</th></tr></thead>
+                <tbody id="cust-monthly-tbody"></tbody>
+              </table>
+            </div>
+            <div id="cust-deleted-months-wrap" class="card-body" style="padding-top:10px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header card-header-flex">
+              <h3>&#128197; Rekap Tahunan Pelanggan</h3>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-bordered">
+                <thead><tr><th>Tahun</th><th class="text-right">Awal</th><th class="text-right text-success">Masuk</th><th class="text-right text-danger">Keluar</th><th class="text-right">Net</th><th class="text-right">Akhir</th><th class="no-print">Aksi</th></tr></thead>
+                <tbody id="cust-yearly-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 5: ISP MAPS - NETWORK MAP ==================== -->
+      <section id="view-maps-network" class="view-section hidden">
+        <div class="card">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128506;&#65039; Network Map &amp; Infrastruktur Fiber Optik</h3>
+              <span class="text-muted text-sm">Peta interaktif POP, ODC, ODP, pelanggan, tiang &amp; jalur kabel fiber optik</span>
+            </div>
+            <div class="filter-bar">
+              <button type="button" class="btn btn-outline btn-sm" data-view="maps-assets" data-maps-tab="pop">&#128451;&#65039; Data Tabel Aset</button>
+              <button type="button" class="btn btn-outline btn-sm" data-view="maps-olt" data-perm="olt.view">&#128225; Monitor OLT</button>
+              <button type="button" class="btn btn-outline btn-sm" data-view="pop-inventory" data-perm="pop.view">&#128421;&#65039; Perangkat POP</button>
+            </div>
+          </div>
+          <div class="bnm-map-workspace" id="bnmMapWorkspace">
+            <div id="map"></div>
+            <div id="mapStatusNotice" class="map-status-notice hidden"></div>
+
+            <!-- Floating Top Search, Area Scope & Layer Filter -->
+            <div class="bnm-map-topbar-floating">
+              <div class="bnm-search-box">
+                <i data-lucide="search" class="bnm-search-icon"></i>
+                <input type="text" id="globalSearchInput" placeholder="Cari Pelanggan, ODP, ODC, POP, Koordinat / Alamat... (Ctrl+K)" autocomplete="off" />
+                <button type="button" id="searchClearBtn" class="hidden" aria-label="Hapus pencarian">&times;</button>
+                <div id="globalSearchSuggestions" class="bnm-search-suggestions hidden"></div>
+              </div>
+
+              <!-- Area Scope Filter Dropdown -->
+              <div class="bnm-dropdown-wrap">
+                <button type="button" id="areaScopeBtn" class="bnm-floating-btn">
+                  <i data-lucide="map-pin" style="width:15px;height:15px;color:var(--primary);"></i>
+                  <span>Area: <strong id="areaScopeLabel">Semua Wilayah</strong></span>
+                  <i data-lucide="chevron-down" style="width:14px;height:14px;"></i>
+                </button>
+                <div id="areaScopeDropdown" class="bnm-dropdown-menu hidden">
+                  <div class="card-header-flex" style="margin-bottom:8px;">
+                    <strong class="text-sm">Filter Wilayah / Area</strong>
+                    <button type="button" id="btnManageAreasFromMap" class="btn btn-xs btn-outline" data-perm="maps.area.manage">Kelola Area</button>
+                  </div>
+                  <div id="areaScopeList"></div>
+                </div>
+              </div>
+
+              <!-- Layer / Hide Filter Dropdown + Clickable Counts -->
+              <div class="bnm-dropdown-wrap">
+                <button type="button" id="layerFilterBtn" class="bnm-floating-btn">
+                  <i data-lucide="layers" style="width:15px;height:15px;color:var(--primary);"></i>
+                  <span>Layer &amp; Filter</span>
+                  <i data-lucide="chevron-down" style="width:14px;height:14px;"></i>
+                </button>
+                <div id="layerFilterDropdown" class="bnm-dropdown-menu hidden">
+                  <div style="font-weight:700; font-size:0.78rem; margin-bottom:6px; color:#475569;">Tampilkan / Sembunyikan Layer</div>
+                  <label class="perm-check-item"><input type="checkbox" id="layerPop" checked /> &#127970; POP (<a href="#" id="countPop" class="layer-count-link">0</a>)</label>
+                  <label class="perm-check-item"><input type="checkbox" id="layerOdc" checked /> &#128311; ODC (<a href="#" id="countOdc" class="layer-count-link">0</a>)</label>
+                  <label class="perm-check-item"><input type="checkbox" id="layerOdp" checked /> &#128994; ODP (<a href="#" id="countOdp" class="layer-count-link">0</a>)</label>
+                  <label class="perm-check-item"><input type="checkbox" id="layerCustomer" checked /> &#128100; Pelanggan (<a href="#" id="countCustomer" class="layer-count-link">0</a>)</label>
+                  <label class="perm-check-item"><input type="checkbox" id="layerPole" checked /> &#128508; Tiang (<a href="#" id="countPole" class="layer-count-link">0</a>)</label>
+                  <hr style="margin:6px 0; border-color:#e2e8f0;" />
+                  <label class="perm-check-item"><input type="checkbox" id="layerBackbone" checked /> &mdash; Kabel Backbone</label>
+                  <label class="perm-check-item"><input type="checkbox" id="layerDistribution" checked /> &mdash; Kabel Distribusi</label>
+                  <label class="perm-check-item"><input type="checkbox" id="layerDropcore" checked /> &mdash; Kabel DropCore</label>
+                  <hr style="margin:6px 0; border-color:#e2e8f0;" />
+                  <label class="perm-check-item"><input type="checkbox" id="layerOfflineOnly" /> &#9888;&#65039; Hanya Pelanggan Offline/LOS</label>
+                  <label class="perm-check-item"><input type="checkbox" id="layerAreaPolygons" checked /> &#128506;&#65039; Polygon Wilayah</label>
+                  <label class="perm-check-item"><input type="checkbox" id="layerLabels" checked /> &#127991;&#65039; Label Marker</label>
+                  <hr style="margin:6px 0; border-color:#e2e8f0;" />
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" id="btnCustomMarkerIcons" class="btn btn-xs btn-outline" data-perm="maps.icons">Ikon Kustom</button>
+                    <button type="button" id="btnImportMapsData" class="btn btn-xs btn-outline" data-perm="maps.import">Import JSON/KMZ/XLS</button>
+                  </div>
+                </div>
+              </div>
+
+              <button type="button" id="btnFitBounds" class="bnm-floating-btn" title="Zoom ke Semua Aset">
+                <i data-lucide="maximize-2" style="width:15px;height:15px;color:var(--primary);"></i>
+                <span>Fit Peta</span>
+              </button>
+            </div>
+
+            <!-- Left Floating Action Dock -->
+            <div id="mapActionDock">
+              <button type="button" id="btnQuickAdd" class="map-dock-btn" data-any-perm="maps.customer.edit,maps.odp_odc.edit"><i data-lucide="plus-circle" style="width:14px;height:14px;"></i> Tambah Aset</button>
+              <button type="button" id="btnPickMode" class="map-dock-btn" data-any-perm="maps.customer.edit,maps.odp_odc.edit"><i data-lucide="crosshair" style="width:14px;height:14px;"></i> Pilih Titik</button>
+              <button type="button" id="btnDrawCable" class="map-dock-btn" data-any-perm="maps.dropcore.edit,maps.backbone.edit"><i data-lucide="spline" style="width:14px;height:14px;"></i> Tarik Kabel</button>
+              <button type="button" id="btnDrawArea" class="map-dock-btn" data-perm="maps.area.manage"><i data-lucide="pentagon" style="width:14px;height:14px;"></i> Area Polygon</button>
+              <button type="button" id="btnMeasure" class="map-dock-btn"><i data-lucide="ruler" style="width:14px;height:14px;"></i> Ukur Jarak</button>
+              <button type="button" id="btnBackupJson" class="map-dock-btn" data-perm="maps.export"><i data-lucide="download" style="width:14px;height:14px;"></i> Backup JSON</button>
+            </div>
+
+            <!-- Bottom Right Cable Quick Toggle HUD -->
+            <div id="mapBottomHud">
+              <button type="button" id="hudBackbone" class="hud-toggle-pill active">Backbone</button>
+              <button type="button" id="hudDistribution" class="hud-toggle-pill active">Distribusi</button>
+              <button type="button" id="hudDropcore" class="hud-toggle-pill active">DropCore</button>
+              <span id="zoomLevelBadge" class="hud-meta-pill">Z:14</span>
+              <span id="cursorCoords" class="hud-meta-pill">-, -</span>
+            </div>
+
+            <!-- Right Detail Drawer -->
+            <div id="detailPanel" class="hidden">
+              <div class="card-header-flex" style="margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid var(--border-color);">
+                <h4 id="detailTitle" style="margin:0;">Detail Aset</h4>
+                <button type="button" id="closeDetailBtn" class="btn btn-xs btn-outline">&times; Tutup</button>
+              </div>
+              <div id="detailBody"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 6: ISP MAPS - ASSET TABLE ==================== -->
+      <section id="view-maps-assets" class="view-section hidden">
+        <div class="card">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128205; Database Infrastruktur &amp; Jalur Kabel ISP Maps</h3>
+              <span class="text-muted text-sm">Data POP, ODC, ODP, pelanggan terpetakan, tiang, dan jalur kabel fiber optik</span>
+            </div>
+            <div class="filter-bar">
+              <button type="button" id="btnTableAddAsset" class="btn btn-primary btn-sm" data-any-perm="maps.customer.edit,maps.odp_odc.edit">+ Tambah Aset</button>
+              <button type="button" id="btnOpenImportModalFromTable" class="btn btn-outline btn-sm" data-perm="maps.import">Import Excel/KMZ/Backup</button>
+              <button type="button" id="btnExportExcel" class="btn btn-outline btn-sm" data-perm="maps.export">&#128229; Export Excel</button>
+              <button type="button" id="btnExportKmz" class="btn btn-outline btn-sm" data-perm="maps.export">&#127757; Export KMZ/KML</button>
+              <button type="button" id="btnBulkDeleteAssets" class="btn btn-danger-outline btn-sm hidden" data-perm="maps.delete">Hapus Terpilih</button>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="oms-tabs" id="assetTableTabs">
+              <button type="button" class="oms-tab-btn active" data-asset-tab="pop" id="tableTabPop">&#127970; POP (<span id="tabCountPop">0</span>)</button>
+              <button type="button" class="oms-tab-btn" data-asset-tab="odc" id="tableTabOdc">&#128311; ODC (<span id="tabCountOdc">0</span>)</button>
+              <button type="button" class="oms-tab-btn" data-asset-tab="odp" id="tableTabOdp">&#128994; ODP (<span id="tabCountOdp">0</span>)</button>
+              <button type="button" class="oms-tab-btn" data-asset-tab="customer" id="tableTabCustomer">&#128100; Pelanggan (<span id="tabCountCustomer">0</span>)</button>
+              <button type="button" class="oms-tab-btn" data-asset-tab="pole" id="tableTabPole">&#128508; Tiang (<span id="tabCountPole">0</span>)</button>
+              <button type="button" class="oms-tab-btn" data-asset-tab="cable" id="tableTabCable">&#12336;&#65039; Jalur Kabel (<span id="tabCountCable">0</span>)</button>
+            </div>
+
+            <div class="filter-bar">
+              <input type="text" id="assetTableSearch" placeholder="&#128269; Cari kode, nama, koordinat, ODP induk, MAC/SN..." style="min-width:250px;" />
+              <select id="assetTableAreaFilter" style="width:auto;"><option value="ALL">Semua Wilayah / Area</option></select>
+              <select id="cableSubtypeFilter" class="hidden" style="width:auto;">
+                <option value="ALL">Semua Tipe Kabel</option>
+                <option value="backbone">Backbone</option>
+                <option value="distribution">Distribusi</option>
+                <option value="dropcore">DropCore</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table">
+              <thead id="assetTableHead"></thead>
+              <tbody id="assetTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 7: ISP MAPS - MONITOR OLT & ONU ==================== -->
+      <section id="view-maps-olt" class="view-section hidden">
+        <div class="card mb-20">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128225; Monitor OLT &amp; Sinkronisasi ONU</h3>
+              <span class="text-muted text-sm">Pantau status OLT, redaman RX optical ONU, dan sinkronisasi live</span>
+            </div>
+            <div class="filter-bar">
+              <button type="button" id="btnAddOlt" class="btn btn-primary btn-sm" data-perm="olt.manage">+ Tambah OLT</button>
+              <button type="button" id="btnSyncAllOlts" class="btn btn-outline btn-sm" data-perm="olt.sync">&#128260; Sync Semua OLT</button>
+              <button type="button" id="btnCopyPonRedaman" class="btn btn-outline btn-sm">&#128203; Salin Redaman PON</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="oltSummaryCards" class="stats-grid"></div>
+        <div id="oltListGrid" class="monthly-subgrid mb-20"></div>
+
+        <div class="card">
+          <div class="card-header card-header-flex">
+            <h3>Daftar ONU per OLT &amp; Port PON</h3>
+            <div class="filter-bar">
+              <select id="oltSelect" style="width:auto;"><option value="ALL">Semua OLT</option></select>
+              <select id="oltFilterPon" style="width:auto;"><option value="ALL">Semua Port PON</option></select>
+              <select id="oltFilterStatus" style="width:auto;">
+                <option value="ALL">Semua Status</option>
+                <option value="Online">Online</option>
+                <option value="Offline">Offline / LOS</option>
+              </select>
+              <select id="oltFilterRedaman" style="width:auto;">
+                <option value="ALL">Semua Redaman RX</option>
+                <option value="GOOD">Normal (&ge; -24 dBm)</option>
+                <option value="WARN">Warning (-24.1 s/d -27 dBm)</option>
+                <option value="BAD">Kritis (&lt; -27 dBm)</option>
+              </select>
+              <input type="text" id="oltOnuSearch" placeholder="&#128269; Cari ONU / MAC / SN / Nama..." style="min-width:210px;" />
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>OLT</th><th>PON</th><th>ONU ID</th><th>Nama / Pelanggan</th>
+                  <th>MAC / SN</th><th>RX Power (dBm)</th><th>Status</th><th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="oltOnuTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 8: ISP MAPS - INVENTORY PERANGKAT POP ==================== -->
+      <section id="view-pop-inventory" class="view-section hidden">
+        <div class="card mb-20">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128421;&#65039; Inventory Perangkat Jaringan per POP</h3>
+              <span class="text-muted text-sm">Router, OLT, Switch, Server, UPS, Rectifier, Battery &amp; perangkat pendukung terhubung ID POP aktual</span>
+            </div>
+            <div class="filter-bar">
+              <button type="button" id="btnAddPopDevice" class="btn btn-primary btn-sm" data-perm="pop.create">+ Tambah Perangkat POP</button>
+              <button type="button" id="btnExportPopDevicesCsv" class="btn btn-outline btn-sm" data-perm="pop.export">&#128229; Export CSV</button>
+              <button type="button" id="btnExportPopDevicesJson" class="btn btn-outline btn-sm" data-perm="pop.export">&#128190; Export JSON</button>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="oms-tabs" id="popSubTabs">
+              <button type="button" class="oms-tab-btn active" data-pop-subtab="dashboard" id="popSubTabDashboard">&#128202; Ringkasan</button>
+              <button type="button" class="oms-tab-btn" data-pop-subtab="devices" id="popSubTabDevices">&#128421;&#65039; Daftar Perangkat</button>
+              <button type="button" class="oms-tab-btn" data-pop-subtab="maintenance" id="popSubTabMaintenance">&#128736;&#65039; Log Maintenance</button>
+              <button type="button" class="oms-tab-btn" data-pop-subtab="history" id="popSubTabHistory">&#128220; Riwayat Perubahan</button>
+              <button type="button" class="oms-tab-btn" data-pop-subtab="recycle" id="popSubTabRecycle">&#128465;&#65039; Recycle Bin</button>
+            </div>
+
+            <div class="filter-bar">
+              <select id="popInvFilterPop" style="width:auto;"><option value="ALL">Semua Lokasi POP</option></select>
+              <select id="popInvFilterCategory" style="width:auto;"><option value="ALL">Semua Kategori</option></select>
+              <select id="popInvFilterVendor" style="width:auto;"><option value="ALL">Semua Vendor</option></select>
+              <select id="popInvFilterStatus" style="width:auto;">
+                <option value="ALL">Semua Status Inv</option>
+                <option value="Active">Active</option>
+                <option value="Maintenance">Maintenance</option>
+                <option value="Spare">Spare</option>
+                <option value="Retired">Retired</option>
+              </select>
+              <select id="popInvFilterMonitoring" style="width:auto;">
+                <option value="ALL">Semua Monitoring</option>
+                <option value="Online">Online</option>
+                <option value="Offline">Offline</option>
+                <option value="Unknown">Unknown</option>
+              </select>
+              <input type="text" id="popInvSearch" placeholder="&#128269; Cari perangkat, IP, MAC, SN..." style="min-width:210px;" />
+            </div>
+          </div>
+        </div>
+
+        <div id="popInventoryContent"></div>
+      </section>
+
+      <!-- ==================== VIEW 9: MANAGEMENT - USER & ROLE PERMISSION ==================== -->
+      <section id="view-users" class="view-section hidden">
+        <div class="card mb-20">
+          <div class="card-body" style="padding:14px 20px;">
+            <div class="oms-tabs" style="margin-bottom:0; border-bottom:none; padding-bottom:0;">
+              <button type="button" class="oms-tab-btn active" id="tab-users-accounts">&#128101; Manajemen Akun Pengguna</button>
+              <button type="button" class="oms-tab-btn" id="tab-users-roles" data-perm="roles.manage">&#128737;&#65039; Matriks Role &amp; Permission</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="users-accounts-pane">
+          <div class="daily-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>&#10133; Tambah / Edit Akun Pengguna</h3>
+              </div>
+              <form id="user-form" class="card-body">
+                <input type="hidden" id="edit-user-id" value="" />
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="new-username">Username</label>
+                    <input type="text" id="new-username" required placeholder="Contoh: teknisi.budi" />
+                  </div>
+                  <div class="form-group">
+                    <label for="new-fullname">Nama Lengkap</label>
+                    <input type="text" id="new-fullname" required placeholder="Nama lengkap karyawan" />
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="new-email">Email</label>
+                    <input type="email" id="new-email" placeholder="user@perusahaan.com" />
+                  </div>
+                  <div class="form-group">
+                    <label for="new-password">Password <small class="text-muted">(kosongkan saat edit)</small></label>
+                    <input type="password" id="new-password" placeholder="Min. 4 karakter" />
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="new-role">Role Utama</label>
+                    <select id="new-role" required>
+                      <option value="superadmin">Super Admin</option>
+                      <option value="admin_inventory">Admin Inventory</option>
+                      <option value="admin_network">Admin Network</option>
+                      <option value="teknisi" selected>Teknisi</option>
+                      <option value="staff_gudang">Staff Gudang</option>
+                      <option value="admin">Admin Pelanggan (GMDP/GeNAP)</option>
+                      <option value="spesial">Spesial Operasional</option>
+                      <option value="viewer">Viewer (Read-Only + Export)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="new-custom-role-name">Label Jabatan Kustom</label>
+                    <input type="text" id="new-custom-role-name" placeholder="Contoh: Koordinator Lapangan" />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="new-user-areas">Scope Wilayah ISP Maps (pisahkan koma atau ALL)</label>
+                  <input type="text" id="new-user-areas" value="ALL" placeholder="ALL atau Area Utara, Area Selatan" />
+                </div>
+                <div class="form-group">
+                  <label class="perm-check-item">
+                    <input type="checkbox" id="new-user-active" checked /> Akun Aktif (dapat login)
+                  </label>
+                </div>
+                <div class="form-group">
+                  <div class="card-header-flex" style="margin-bottom:6px;">
+                    <label style="margin:0;">Override Izin Khusus User Ini (Opsional)</label>
+                    <button type="button" id="btn-load-role-defaults" class="btn btn-outline btn-sm">Salin Default Role</button>
+                  </div>
+                  <div id="user-perm-matrix-box" class="perm-matrix-grid"></div>
+                </div>
+                <div class="filter-bar" style="margin-top:14px;">
+                  <button type="submit" id="btn-save-user" class="btn btn-primary">Simpan Pengguna</button>
+                  <button type="button" id="btn-reset-user-form" class="btn btn-outline hidden">Batal Edit</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header card-header-flex">
+                <h3>&#128101; Daftar Akun Terdaftar</h3>
+                <button type="button" id="btn-refresh-users" class="btn btn-sm btn-outline">&#128260; Muat Ulang</button>
+              </div>
+              <div class="table-responsive">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Username</th><th>Nama Lengkap</th><th>Role</th><th>Area Scope</th><th>Status</th><th>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="users-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="users-roles-pane" class="hidden">
+          <div class="card">
+            <div class="card-header card-header-flex">
+              <div>
+                <h3>&#128737;&#65039; Konfigurasi Default Permission per Role</h3>
+                <span class="text-muted text-sm">Atur izin bawaan untuk tiap role jabatan di seluruh sistem (Inventory &amp; ISP Maps)</span>
+              </div>
+              <div class="filter-bar">
+                <select id="role-matrix-select" style="width:auto;"></select>
+                <button type="button" id="btn-save-role-matrix" class="btn btn-primary btn-sm">Simpan Izin Role</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="role-matrix-desc" class="text-muted text-sm" style="margin-bottom:10px;"></div>
+              <div id="role-matrix-grid" class="perm-matrix-grid"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 10: MANAGEMENT - ACTIVITY LOG & APPROVAL ==================== -->
+      <section id="view-logs" class="view-section hidden">
+        <div id="delete-requests-panel" class="card mb-20">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#9203; Antrean Persetujuan Hapus Data <span id="pending-del-count-badge" class="badge badge-warning">0</span></h3>
+              <span class="text-muted text-sm">Permintaan penghapusan transaksi atau master barang yang menunggu persetujuan Super Admin</span>
+            </div>
+            <button type="button" id="btn-refresh-delete-requests" class="btn btn-sm btn-outline">&#128260; Muat Ulang</button>
+          </div>
+          <div class="table-responsive">
+            <table class="table">
+              <thead><tr><th>Tanggal</th><th>Pemohon</th><th>Role</th><th>Tipe &amp; Target</th><th>Status</th><th>Aksi</th></tr></thead>
+              <tbody id="delete-requests-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">Total Log Terfilter</div><div class="stat-value" id="log-stat-total">0</div><div class="stat-meta">Aktivitas periode aktif</div></div>
+          <div class="stat-card stat-in"><div class="stat-label">Aktivitas Login</div><div class="stat-value text-success" id="log-stat-login">0</div><div class="stat-meta">Masuk &amp; keluar sesi</div></div>
+          <div class="stat-card stat-dismantle"><div class="stat-label">Edit / Mutasi</div><div class="stat-value text-dismantle" id="log-stat-edit">0</div><div class="stat-meta">Perubahan stok &amp; peta</div></div>
+          <div class="stat-card stat-warning"><div class="stat-label">Export / Backup</div><div class="stat-value text-warning" id="log-stat-export">0</div><div class="stat-meta">Unduhan &amp; sinkronisasi</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128220; Riwayat Aktivitas Terpusat (2 Bulan Terakhir)</h3>
+              <span class="text-muted text-sm">Jejak audit login, transaksi, dan perubahan data infrastruktur</span>
+            </div>
+            <div class="filter-bar">
+              <select id="filter-log-module" style="width:auto;">
+                <option value="ALL">Semua Modul</option>
+                <option value="inventory">Inventory</option>
+                <option value="maps">ISP Maps &amp; POP</option>
+                <option value="system">Sistem &amp; User</option>
+              </select>
+              <select id="log-filter-action" style="width:auto;">
+                <option value="ALL">Semua Aksi</option>
+                <option value="LOGIN">Login / Logout</option>
+                <option value="EDIT">Edit / Tambah / Hapus</option>
+                <option value="EXPORT">Export / Backup</option>
+                <option value="SYNC">Sinkronisasi / Import</option>
+                <option value="APPROVAL">Persetujuan Hapus</option>
+                <option value="SYSTEM">Sistem</option>
+              </select>
+              <input type="date" id="log-filter-date" style="width:auto;" />
+              <input type="text" id="log-search" placeholder="&#128269; Cari petugas / target / detail..." />
+              <button type="button" id="btn-refresh-logs" class="btn btn-sm btn-outline">&#128260; Refresh</button>
+              <button type="button" id="btn-export-logs-csv" class="btn btn-sm btn-outline">&#128229; Export CSV</button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table">
+              <thead>
+                <tr><th>Waktu</th><th>Petugas</th><th>Role</th><th>Aksi</th><th>Target</th><th>Detail</th></tr>
+              </thead>
+              <tbody id="logs-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 11: SETTINGS - PROFIL, BACKUP & WHATSAPP ==================== -->
+      <section id="view-settings" class="view-section hidden">
+        <div class="monthly-subgrid mb-20">
+          <!-- Profil & Password -->
+          <div class="card">
+            <div class="card-header">
+              <h3>&#128100; Pengaturan Profil &amp; Keamanan Akun</h3>
+            </div>
+            <div class="card-body">
+              <div class="form-group">
+                <label>Nama Pengguna Aktif</label>
+                <div id="profile-fullname-display" style="font-weight:700; font-size:15px;">-</div>
+              </div>
+              <div class="form-group">
+                <label>Role &amp; Area Scope</label>
+                <div id="profile-role-display" class="text-sm text-muted">-</div>
+              </div>
+              <hr style="margin:14px 0; border-color:var(--border-color);" />
+              <form id="change-own-password-form">
+                <h4 style="margin-bottom:10px;">Ganti Password Akun Sendiri</h4>
+                <div class="form-group"><label for="own-cur-pass">Password Saat Ini</label><input type="password" id="own-cur-pass" required /></div>
+                <div class="form-group"><label for="own-new-pass">Password Baru</label><input type="password" id="own-new-pass" required minlength="4" /></div>
+                <button type="submit" class="btn btn-primary">Perbarui Password</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Backup, Import Merge & Email Scheduler -->
+          <div class="card" data-perm="backup.manage">
+            <div class="card-header">
+              <h3>&#128190; Backup, Import Gabung &amp; Email Otomatis</h3>
+              <span class="text-muted text-sm">Ekspor seluruh data atau gabungkan file JSON backup Inventory / ISP Maps tanpa menimpa data lama</span>
+            </div>
+            <div class="card-body">
+              <div class="filter-bar" style="margin-bottom:14px;">
+                <button type="button" id="btn-export-unified-json" class="btn btn-primary btn-sm">&#11015;&#65039; Backup Terpadu (.json)</button>
+                <button type="button" id="btn-export-all-db" class="btn btn-outline btn-sm">&#11015;&#65039; Export Data Sistem (.json)</button>
+                <button type="button" id="btn-backup-db" class="btn btn-outline btn-sm">&#11015;&#65039; Backup Inventory (.json)</button>
+              </div>
+
+              <div class="form-group" style="padding:12px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:10px;">
+                <label for="input-import-merge-db"><strong>Import &amp; Gabungkan Backup Inventory (Merge)</strong></label>
+                <input type="file" id="input-import-merge-db" accept=".json" />
+              </div>
+
+              <div class="form-group" style="padding:12px; background:#eff6ff; border:1px dashed #93c5fd; border-radius:10px;">
+                <label for="import-maps-backup-file"><strong>Import Backup ISP Maps + POP (.json)</strong></label>
+                <input type="file" id="import-maps-backup-file" accept=".json" />
+                <div class="filter-bar" style="margin-top:8px;">
+                  <select id="import-maps-backup-mode" style="width:auto;">
+                    <option value="merge">Gabungkan (Merge Aman)</option>
+                    <option value="replace">Timpa State Peta (Replace)</option>
+                  </select>
+                  <button type="button" id="btn-import-maps-backup-json" class="btn btn-sm btn-primary">Import Backup Maps</button>
+                </div>
+              </div>
+
+              <hr style="margin:14px 0; border-color:var(--border-color);" />
+              <h4 style="margin-bottom:4px;">Kirim Email &amp; Jadwal Backup Otomatis (<span id="backup-email-count">0</span> email)</h4>
+              <div id="last-backup-sent-info" class="text-sm text-muted" style="margin-bottom:8px;"></div>
+              <form id="backup-email-form" class="form-row-3" style="margin-bottom:10px;">
+                <input type="text" id="backup-email-label" placeholder="Nama / Label" required />
+                <input type="email" id="backup-email-address" placeholder="email@tujuan.com" required />
+                <button type="submit" class="btn btn-sm btn-outline">+ Tambah Email</button>
+              </form>
+              <div class="table-responsive" style="max-height:150px; overflow-y:auto; margin-bottom:10px;">
+                <table class="table table-sm">
+                  <thead><tr><th><input type="checkbox" id="check-all-backup-emails" /></th><th>Label</th><th>Email</th><th>Aksi</th></tr></thead>
+                  <tbody id="backup-emails-tbody"></tbody>
+                </table>
+              </div>
+              <div class="filter-bar" style="margin-bottom:12px;">
+                <button type="button" id="btn-send-backup-smtp" class="btn btn-sm btn-primary">&#128231; Kirim Backup (SMTP)</button>
+                <button type="button" id="btn-send-backup-gmail" class="btn btn-sm btn-outline">Buka Gmail</button>
+                <button type="button" id="btn-send-backup-mailto" class="btn btn-sm btn-outline">Email App</button>
+              </div>
+
+              <div id="backup-schedule-status" class="text-sm text-muted" style="margin-bottom:6px;"></div>
+              <div style="padding-top:10px; border-top:1px solid var(--border-color);">
+                <label class="perm-check-item"><input type="checkbox" id="backup-schedule-enabled" /> Aktifkan Jadwal Kirim Backup Otomatis</label>
+                <div class="form-row-3" style="margin-top:8px;">
+                  <select id="backup-schedule-frequency"><option value="daily">Harian</option><option value="weekly">Mingguan</option></select>
+                  <div id="backup-schedule-day-group" class="hidden"><select id="backup-schedule-day"><option value="1">Senin</option><option value="2">Selasa</option><option value="3">Rabu</option><option value="4">Kamis</option><option value="5">Jumat</option><option value="6">Sabtu</option><option value="0">Minggu</option></select></div>
+                  <input type="time" id="backup-schedule-time" value="23:00" />
+                </div>
+                <div class="form-row" style="margin-top:8px;">
+                  <input type="email" id="smtp-sender-email" placeholder="Email Pengirim SMTP" />
+                  <input type="password" id="smtp-app-password" placeholder="App Password SMTP" />
+                </div>
+                <div class="filter-bar" style="margin-top:10px;">
+                  <button type="button" id="btn-save-backup-schedule" class="btn btn-sm btn-primary">Simpan Jadwal</button>
+                  <button type="button" id="btn-test-backup-schedule" class="btn btn-sm btn-outline">Uji Kirim Sekarang</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- WhatsApp Low Stock Gateway Settings -->
+        <div class="card" data-perm="users.manage">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128242; Notifikasi Stok Habis via WhatsApp</h3>
+              <span class="text-muted text-sm">Kirim peringatan otomatis ke grup atau PIC gudang ketika stok habis atau mencapai batas minimum</span>
+            </div>
+            <span id="wa-notif-status-badge" class="badge badge-info">Nonaktif</span>
+          </div>
+          <form id="wa-notif-form" class="card-body">
+            <div class="form-row-3">
+              <div class="form-group">
+                <label>Status Gateway</label>
+                <label class="perm-check-item"><input type="checkbox" id="wa-notif-enabled" /> Aktifkan Notif Otomatis</label>
+              </div>
+              <div class="form-group">
+                <label for="wa-notif-scope">Pemicu Notifikasi</label>
+                <select id="wa-notif-scope"><option value="zero">Hanya Saat Stok 0</option><option value="low">Stok 0 &amp; Minimum</option></select>
+              </div>
+              <div class="form-group">
+                <label for="wa-notif-provider">Provider Gateway</label>
+                <select id="wa-notif-provider"><option value="fonnte">Fonnte API</option><option value="webhook">Webhook Custom URL</option></select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label for="wa-notif-numbers">Nomor WhatsApp Penerima (pisahkan koma)</label><input type="text" id="wa-notif-numbers" placeholder="62812xxx, 62813xxx" /></div>
+              <div class="form-group"><label for="wa-notif-token">Token API Fonnte / URL Webhook</label><input type="password" id="wa-notif-token" placeholder="Token gateway..." /></div>
+            </div>
+            <div class="filter-bar">
+              <button type="submit" class="btn btn-primary btn-sm">Simpan Pengaturan WA</button>
+              <button type="button" id="btn-test-wa-notif" class="btn btn-outline btn-sm">Kirim Uji Coba</button>
+              <button type="button" id="btn-manual-wa-notif" class="btn btn-outline btn-sm">Kirim Manual (wa.me)</button>
+              <button type="button" id="btn-wa-show-qr" class="btn btn-outline btn-sm">Scan QR Gateway</button>
+              <button type="button" id="btn-wa-check-status" class="btn btn-outline btn-sm">Cek Status</button>
+              <button type="button" id="btn-wa-disconnect" class="btn btn-danger-outline btn-sm hidden">Putuskan</button>
+            </div>
+          </form>
+          <div id="wa-qr-box" class="card-body hidden" style="text-align:center; border-top:1px solid var(--border-color);">
+            <img id="wa-qr-image" alt="QR WhatsApp" style="max-width:220px; border:1px solid #cbd5e1; border-radius:10px; padding:6px;" />
+            <div><button type="button" id="btn-wa-close-qr" class="btn btn-sm btn-outline" style="margin-top:8px;">Tutup QR</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 12: SUBSCRIPTION & PAKET SAAS ==================== -->
+      <section id="view-subscription" class="view-section hidden">
+        <div class="card mb-20">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3 id="sub-plan-name">Paket Workspace</h3>
+              <div id="sub-status-badge-wrap" class="text-sm" style="margin-top:4px;"></div>
+              <div id="sub-period-dates" class="text-muted text-sm"></div>
+            </div>
+            <span id="sub-days-left" class="badge badge-info" style="font-size:0.9rem; padding:6px 12px;">-</span>
+          </div>
+          <div class="card-body">
+            <div class="form-row">
+              <div>
+                <div class="card-header-flex text-sm"><span>Gudang / Cabang</span><strong id="sub-warehouses-usage">1 / 1</strong></div>
+                <div class="progress-track"><div id="sub-warehouses-bar" class="progress-fill in" style="width:50%;"></div></div>
+              </div>
+              <div>
+                <div class="card-header-flex text-sm"><span>Jumlah Pengguna</span><strong id="sub-users-usage">1 / 3</strong></div>
+                <div class="progress-track"><div id="sub-users-bar" class="progress-fill in" style="width:50%;"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mb-20">
+          <div class="card-header card-header-flex">
+            <div>
+              <h3>&#128179; Pilih Paket &amp; Perpanjang Langganan</h3>
+              <span class="text-muted text-sm">Upgrade paket atau perpanjang masa aktif workspace Anda</span>
+            </div>
+            <div class="billing-toggle-wrap billing-toggle-light">
+              <button type="button" class="billing-toggle-btn active" data-sub-cycle="monthly">Bulanan</button>
+              <button type="button" class="billing-toggle-btn" data-sub-cycle="yearly">Tahunan</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="sub-plans-grid" class="pricing-cards-grid pricing-cards-light mb-20"></div>
+            <form id="checkout-form" class="checkout-box hidden">
+              <h4>&#129534; Ringkasan Pesanan &amp; Pembayaran</h4>
+              <div class="checkout-summary-row">
+                <span>Paket Dipilih: <strong id="co-plan-name">-</strong> (<span id="co-cycle-label">Bulanan</span>)</span>
+                <strong class="text-primary" id="co-amount">Rp 0</strong>
+              </div>
+              <div class="form-row">
+                <div class="form-group"><label for="co-method">Metode Pembayaran</label><select id="co-method"><option value="manual_transfer">Transfer Bank Manual</option><option value="midtrans">Midtrans</option><option value="xendit">Xendit</option></select></div>
+                <div class="form-group"><label for="co-note">Catatan / Bukti Transfer</label><input type="text" id="co-note" placeholder="No. rekening / referensi transfer" /></div>
+              </div>
+              <div class="filter-bar">
+                <button type="submit" id="btn-submit-checkout" class="btn btn-primary">Buat Pesanan &amp; Tagihan</button>
+                <button type="button" id="btn-cancel-checkout" class="btn btn-outline">Batal</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Edit Manual Platform Admin -->
+        <div class="card mb-20 platform-admin-only hidden" id="manual-sub-edit-card">
+          <div class="card-header">
+            <h3>&#128295; Edit Langganan &amp; Paket Manual (Platform Admin)</h3>
+          </div>
+          <form id="manual-sub-edit-form" class="card-body">
+            <div class="form-row-3">
+              <div class="form-group"><label for="ms-plan-code">Paket</label><select id="ms-plan-code"></select></div>
+              <div class="form-group"><label for="ms-billing-cycle">Siklus</label><select id="ms-billing-cycle"><option value="monthly">Bulanan</option><option value="yearly">Tahunan</option><option value="trial">Trial</option></select></div>
+              <div class="form-group"><label for="ms-status">Status</label><select id="ms-status"><option value="ACTIVE">ACTIVE</option><option value="TRIAL">TRIAL</option><option value="EXPIRED">EXPIRED</option></select></div>
+              <div class="form-group"><label for="ms-start-date">Mulai</label><input type="date" id="ms-start-date" /></div>
+              <div class="form-group"><label for="ms-end-date">Berakhir</label><input type="date" id="ms-end-date" /></div>
+              <div class="form-group"><label>Preview Sisa</label><div id="manual-sub-days-preview" class="badge badge-info">0 Hari</div></div>
+              <div class="form-group"><label for="ms-price-monthly">Harga Bulanan</label><input type="number" id="ms-price-monthly" /></div>
+              <div class="form-group"><label for="ms-price-yearly">Harga Tahunan</label><input type="number" id="ms-price-yearly" /></div>
+              <div class="form-group"><label for="ms-notes">Catatan</label><input type="text" id="ms-notes" /></div>
+            </div>
+            <div class="filter-bar">
+              <button type="submit" id="btn-save-manual-sub" class="btn btn-primary">Simpan Langganan</button>
+              <button type="button" id="btn-toggle-sub-add-plan" class="btn btn-outline">+ Tambah Paket Baru</button>
+              <button type="button" id="btn-delete-selected-plan" class="btn btn-danger-outline">Hapus Paket Terpilih</button>
+              <button type="button" id="btn-delete-current-sub" class="btn btn-danger-outline">Hapus Sub Workspace Ini</button>
+            </div>
+          </form>
+          <form id="sub-add-plan-form" class="card-body hidden" style="border-top:1px solid var(--border-color); background:#f8fafc;">
+            <h4 style="margin-bottom:10px;">Tambah Paket Manual Baru</h4>
+            <div class="form-row-3">
+              <input type="text" id="sub-new-plan-code" placeholder="Kode paket (pro)" required />
+              <input type="text" id="sub-new-plan-name" placeholder="Nama Paket" required />
+              <input type="number" id="sub-new-plan-monthly" placeholder="Harga Bulanan" required />
+              <input type="number" id="sub-new-plan-yearly" placeholder="Harga Tahunan" required />
+              <input type="number" id="sub-new-plan-wh" placeholder="Max Gudang" value="5" />
+              <input type="number" id="sub-new-plan-users" placeholder="Max User" value="20" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" style="margin-top:10px;">Simpan Paket Baru</button>
+          </form>
+        </div>
+
+        <div class="monthly-subgrid">
+          <div class="card">
+            <div class="card-header"><h3>&#128176; Riwayat Pembayaran</h3></div>
+            <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Order</th><th>Paket</th><th>Nominal</th><th>Status</th></tr></thead><tbody id="sub-payments-tbody"></tbody></table></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>&#129534; Daftar Invoice</h3></div>
+            <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Invoice</th><th>Paket</th><th>Nominal</th><th>Status</th></tr></thead><tbody id="sub-invoices-tbody"></tbody></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 13: PLATFORM ADMIN SAAS ==================== -->
+      <section id="view-saas-admin" class="view-section hidden">
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">Total Workspace</div><div class="stat-value" id="sa-stat-customers">0</div><div class="stat-meta" id="sa-stat-new">-</div></div>
+          <div class="stat-card stat-in"><div class="stat-label">Langganan Aktif</div><div class="stat-value text-success" id="sa-stat-active">0</div><div class="stat-meta" id="sa-stat-paid">-</div></div>
+          <div class="stat-card stat-dismantle"><div class="stat-label">Masa Trial</div><div class="stat-value text-dismantle" id="sa-stat-trial">0</div><div class="stat-meta" id="sa-stat-expired">-</div></div>
+          <div class="stat-card stat-warning"><div class="stat-label">Total Pendapatan</div><div class="stat-value text-warning" id="sa-stat-revenue">Rp 0</div><div class="stat-meta" id="sa-stat-pending">-</div></div>
+        </div>
+
+        <div class="card mb-20">
+          <div class="card-header card-header-flex">
+            <h3>&#128179; Verifikasi Pembayaran Masuk</h3>
+            <button type="button" id="btn-refresh-saas-admin" class="btn btn-sm btn-outline">&#128260; Muat Ulang</button>
+          </div>
+          <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Order</th><th>Workspace</th><th>Paket</th><th>Nominal</th><th>Metode</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="sa-payments-tbody"></tbody></table></div>
+        </div>
+
+        <div class="card mb-20">
+          <div class="card-header"><h3>&#127970; Daftar Workspace Terdaftar</h3></div>
+          <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Workspace</th><th>Paket</th><th>Status</th><th>Users</th><th>Berakhir</th><th>Aksi</th></tr></thead><tbody id="sa-customers-tbody"></tbody></table></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>&#128230; Kelola Paket Harga</h3></div>
+          <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Kode</th><th>Nama</th><th>Bulanan</th><th>Tahunan</th><th>Max Wh</th><th>Max User</th><th>Aksi</th></tr></thead><tbody id="sa-plans-tbody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- Footer Watermark -->
+      <footer class="app-footer no-print">
+        <span>&copy; 2026 <strong>SRI BARADA INDRA SAKTI</strong> &mdash; Office Management System (Inventory Management &amp; ISP Maps)</span>
+      </footer>
+    </main>
+
+    <!-- Mobile Bottom Navigation Bar (Khusus Layar HP <= 768px) -->
+    <nav id="mobile-bottom-nav" class="mobile-bottom-nav no-print" aria-label="Navigasi Cepat Mobile">
+      <button type="button" class="mobile-bnav-item active" data-view="overview" data-perm="dashboard.view">
+        <i data-lucide="layout-dashboard" style="width:19px; height:19px;"></i>
+        <span>Overview</span>
+      </button>
+      <button type="button" class="mobile-bnav-item" data-view="daily" data-perm="inventory.view">
+        <i data-lucide="package" style="width:19px; height:19px;"></i>
+        <span>Stok</span>
+      </button>
+      <button type="button" class="mobile-bnav-item" data-view="maps-network" data-perm="maps.view">
+        <i data-lucide="map" style="width:19px; height:19px;"></i>
+        <span>Peta</span>
+      </button>
+      <button type="button" class="mobile-bnav-item" data-view="pop-inventory" data-perm="pop.view">
+        <i data-lucide="server" style="width:19px; height:19px;"></i>
+        <span>POP</span>
+      </button>
+      <button type="button" class="mobile-bnav-item" id="btn-bnav-more">
+        <i data-lucide="menu" style="width:19px; height:19px;"></i>
+        <span>Menu</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== MODALS: INVENTORY ==================== -->
+  <div id="login-stock-alert-modal" class="modal-backdrop modal-overlay hidden no-print" style="z-index:99999;">
+    <div class="modal-card" style="max-width:560px;">
+      <div class="modal-header" style="background:#fffbeb; border-bottom:1px solid #fde68a;">
+        <h3 style="color:#92400e;">&#9888;&#65039; Notifikasi Stok Habis &amp; Menipis</h3>
+        <button type="button" class="btn-close" id="btn-close-login-stock-alert" onclick="document.getElementById('login-stock-alert-modal').classList.add('hidden')" title="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <span class="badge badge-out" id="login-alert-zero-badge">Stok Habis (0): 0</span>
+          <span class="badge badge-warning" id="login-alert-low-badge">Stok Menipis: 0</span>
+        </div>
+        <div id="login-stock-alert-list" style="max-height:52vh; overflow-y:auto; border:1px solid var(--border-color); border-radius:10px; padding:4px 12px;"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="btn-login-alert-goto-items" onclick="document.getElementById('login-stock-alert-modal').classList.add('hidden'); OMS.router.navigate('master');">
+            &#128230; Lihat di Data Barang
+          </button>
+          <button type="button" class="btn btn-primary" onclick="document.getElementById('login-stock-alert-modal').classList.add('hidden')">
+            Tutup Notifikasi
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="item-modal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="item-modal-title">Tambah Barang Baru</h3>
+        <button type="button" class="btn-close" id="btn-close-item-modal">&times;</button>
+      </div>
+      <form id="item-form" class="modal-body">
+        <input type="hidden" id="item-id" />
+        <div class="form-row">
+          <div class="form-group"><label for="item-sku">Kode SKU Barang</label><input type="text" id="item-sku" placeholder="Contoh: H3-S2/F670L" required /></div>
+          <div class="form-group"><label for="item-category">Kategori</label><input type="text" id="item-category" list="item-category-datalist" placeholder="Contoh: MODEM/SFP" required /><datalist id="item-category-datalist"></datalist></div>
+        </div>
+        <div class="form-group"><label for="item-name">Nama Barang</label><input type="text" id="item-name" placeholder="Masukkan nama lengkap barang" required /></div>
+        <div class="form-row">
+          <div class="form-group"><label for="item-unit">Satuan</label><input type="text" id="item-unit" value="Pcs" required /></div>
+          <div class="form-group"><label for="item-min-stock">Batas Stok Minimum (Alert)</label><input type="number" id="item-min-stock" value="5" min="0" required /></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label for="item-price">Harga Beli (Rp)</label><input type="number" id="item-price" value="0" min="0" /></div>
+          <div class="form-group" id="initial-stock-group"><label for="item-initial-stock">Stok Awal</label><input type="number" id="item-initial-stock" value="0" min="0" /></div>
+        </div>
+        <div class="form-group">
+          <label for="item-notif-mode">Pengaturan Notifikasi Stok</label>
+          <select id="item-notif-mode">
+            <option value="all">&#128276; Tampilkan Saat Habis &amp; Menipis (Default)</option>
+            <option value="zero_only">&#128680; Hanya Tampilkan Saat Habis (0)</option>
+            <option value="none">&#128277; Tidak Tampilkan Notifikasi</option>
+          </select>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="btn-cancel-item">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Data Barang</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="manual-month-modal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>&#9999;&#65039; Tambah / Edit Data Bulan Manual</h3>
+        <button type="button" class="btn-close" id="btn-close-month-modal">&times;</button>
+      </div>
+      <form id="manual-month-form" class="modal-body">
+        <div class="form-row">
+          <div class="form-group"><label for="mm-year">Tahun</label><input type="number" id="mm-year" required /></div>
+          <div class="form-group"><label for="mm-month">Bulan (01-12)</label><input type="number" id="mm-month" min="1" max="12" required /></div>
+        </div>
+        <div class="form-group"><label for="mm-opening">Pelanggan Awal Bulan (Opsional)</label><input type="number" id="mm-opening" min="0" /></div>
+        <div class="form-row">
+          <div class="form-group"><label for="mm-in">Masuk Manual (+)</label><input type="number" id="mm-in" value="0" min="0" required /></div>
+          <div class="form-group"><label for="mm-out">Keluar Manual (-)</label><input type="number" id="mm-out" value="0" min="0" required /></div>
+        </div>
+        <div class="form-group"><label for="mm-notes">Catatan Bulan</label><input type="text" id="mm-notes" /></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="btn-cancel-month-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Data Bulan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="manual-year-modal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>&#10133; Tambah / Edit Data Tahun Manual</h3>
+        <button type="button" class="btn-close" id="btn-close-year-modal">&times;</button>
+      </div>
+      <form id="manual-year-form" class="modal-body">
+        <div class="form-group"><label for="my-year">Tahun (4 Digit)</label><input type="number" id="my-year" required /></div>
+        <div class="form-group"><label for="my-opening">Pelanggan Awal Tahun (Opsional)</label><input type="number" id="my-opening" min="0" /></div>
+        <div class="form-row">
+          <div class="form-group"><label for="my-in">Total Masuk Setahun (+)</label><input type="number" id="my-in" min="0" /></div>
+          <div class="form-group"><label for="my-out">Total Keluar Setahun (-)</label><input type="number" id="my-out" min="0" /></div>
+        </div>
+        <div class="form-group"><label for="my-notes">Catatan Tahun</label><input type="text" id="my-notes" /></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="btn-cancel-year-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Data Tahun</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS: ISP MAPS & OLT ==================== -->
+  <div id="addAssetModal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <h3 id="addAssetModalTitle">Tambah / Edit Aset Jaringan</h3>
+        <button type="button" class="btn-close" id="closeAddAssetModalBtn">&times;</button>
+      </div>
+      <form id="addAssetForm" class="modal-body">
+        <input type="hidden" id="assetEditId" />
+        <input type="hidden" id="assetEditCategory" />
+        <div class="form-row-3">
+          <div class="form-group">
+            <label for="assetCategory">Kategori Aset</label>
+            <select id="assetCategory" required>
+              <option value="customer">Pelanggan</option><option value="odp">ODP</option>
+              <option value="odc">ODC</option><option value="pop">POP</option><option value="pole">Tiang</option>
+            </select>
+          </div>
+          <div class="form-group"><label for="assetArea">Wilayah / Area</label><select id="assetArea"><option value="">- Pilih Area -</option></select></div>
+          <div class="form-group"><label for="assetCode">Kode Aset</label><input type="text" id="assetCode" placeholder="Otomatis / isi kode" /></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label for="assetName">Nama Aset / Pelanggan</label><input type="text" id="assetName" required /></div>
+          <div class="form-group"><label for="assetStatus">Status</label><select id="assetStatus"><option value="Online">Online / Aktif</option><option value="Offline">Offline / LOS</option><option value="Maintenance">Maintenance</option></select></div>
+        </div>
+        <div class="form-row-3">
+          <div class="form-group"><label for="assetLat">Latitude</label><input type="number" step="any" id="assetLat" required /></div>
+          <div class="form-group"><label for="assetLng">Longitude</label><input type="number" step="any" id="assetLng" required /></div>
+          <div class="form-group">
+            <label for="assetGmapsLink">Atau Link Google Maps</label>
+            <div style="display:flex; gap:6px;"><input type="text" id="assetGmapsLink" placeholder="https://maps.app.goo.gl/..." /><button type="button" id="btnParseAssetGmaps" class="btn btn-sm btn-outline">Ambil</button></div>
+          </div>
+        </div>
+        <div id="assetDynamicFields" class="form-row">
+          <div class="form-group" id="wrapAssetParent"><label for="assetParentId" id="lblAssetParent">Induk (POP / ODC / ODP)</label><select id="assetParentId"><option value="">- Tidak ada -</option></select></div>
+          <div class="form-group" id="wrapAssetCapacity"><label for="assetCapacity">Kapasitas Port (Core/Port)</label><input type="number" id="assetCapacity" value="8" min="1" /></div>
+          <div class="form-group" id="wrapAssetOdpPort"><label for="assetOdpPort">Port di ODP Induk</label><select id="assetOdpPort"><option value="">Otomatis</option></select></div>
+          <div class="form-group" id="wrapAssetOlt"><label for="assetOltId">Terhubung ke OLT / PON</label><select id="assetOltId"><option value="">- Opsional -</option></select></div>
+          <div class="form-group" id="wrapAssetPonPort"><label for="assetPonPort">Port PON</label><input type="text" id="assetPonPort" placeholder="Contoh: PON 1" /></div>
+          <div class="form-group" id="wrapAssetRxPower"><label for="assetRxPower">Redaman RX (dBm)</label><input type="number" step="0.01" id="assetRxPower" placeholder="-19.5" /></div>
+          <div class="form-group" id="wrapAssetMac"><label for="assetMac">MAC / SN ONU</label><input type="text" id="assetMac" placeholder="AA:BB:CC:11:22:33" /></div>
+          <div class="form-group" id="wrapAssetPhone"><label for="assetPhone">No. HP / Paket</label><input type="text" id="assetPhone" placeholder="0812xxx / 20 Mbps" /></div>
+        </div>
+        <div class="form-group"><label for="assetAddress">Alamat / Lokasi</label><input type="text" id="assetAddress" /></div>
+        <div class="form-group"><label for="assetNotes">Catatan Teknis</label><input type="text" id="assetNotes" /></div>
+        <div class="modal-footer">
+          <button type="button" id="cancelAddAssetBtn" class="btn btn-outline">Batal</button>
+          <button type="button" id="btnPickCoordFromForm" class="btn btn-outline">&#128205; Klik di Peta</button>
+          <button type="submit" class="btn btn-primary">Simpan Aset</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="oltModal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="oltModalTitle">Tambah / Edit OLT</h3>
+        <button type="button" class="btn-close" id="closeOltModalBtn">&times;</button>
+      </div>
+      <form id="oltForm" class="modal-body">
+        <input type="hidden" id="oltEditId" />
+        <div class="form-row">
+          <div class="form-group"><label for="oltName">Nama OLT</label><input type="text" id="oltName" required /></div>
+          <div class="form-group"><label for="oltPopId">Lokasi POP</label><select id="oltPopId"></select></div>
+          <div class="form-group"><label for="oltBrand">Merk / Brand</label><select id="oltBrand"><option value="HSGQ">HSGQ</option><option value="Hioso">Hioso</option><option value="ZTE">ZTE</option><option value="Huawei">Huawei</option><option value="C-Data">C-Data</option><option value="VSOL">VSOL</option></select></div>
+          <div class="form-group"><label for="oltProtocol">Protokol</label><select id="oltProtocol"><option value="HTTP">HTTP Web</option><option value="Telnet">Telnet CLI</option><option value="HTTPS">HTTPS</option></select></div>
+          <div class="form-group"><label for="oltIp">IP Address / Host</label><input type="text" id="oltIp" required placeholder="192.168.x.x / ddns" /></div>
+          <div class="form-group"><label for="oltPort">Port</label><input type="number" id="oltPort" value="80" required /></div>
+          <div class="form-group"><label for="oltUsername">Username OLT</label><input type="text" id="oltUsername" value="admin" /></div>
+          <div class="form-group"><label for="oltPassword">Password OLT</label><input type="password" id="oltPassword" /></div>
+        </div>
+        <div class="form-group"><label for="oltPonCount">Jumlah Port PON</label><input type="number" id="oltPonCount" value="8" min="1" max="32" /></div>
+        <div class="modal-footer">
+          <button type="button" id="cancelOltModalBtn" class="btn btn-outline">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan OLT</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="editOnuModal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Edit / Rename ONU di OLT</h3>
+        <button type="button" class="btn-close" id="closeEditOnuModalBtn">&times;</button>
+      </div>
+      <form id="editOnuForm" class="modal-body">
+        <input type="hidden" id="editOnuOltId" /><input type="hidden" id="editOnuMac" /><input type="hidden" id="editOnuId" />
+        <div class="form-group"><label>PON / ONU ID</label><div id="editOnuInfoLabel" class="text-sm text-muted">-</div></div>
+        <div class="form-group"><label for="editOnuNewName">Nama / Deskripsi ONU</label><input type="text" id="editOnuNewName" required /></div>
+        <label class="perm-check-item"><input type="checkbox" id="editOnuPushToOlt" checked /> Kirim nama baru ke OLT via Telnet CLI</label>
+        <div class="modal-footer">
+          <button type="button" id="cancelEditOnuBtn" class="btn btn-outline">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Nama ONU</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="areaModal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Kelola Wilayah / Area Scope</h3>
+        <button type="button" class="btn-close" id="closeAreaModalBtn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="areaForm">
+          <input type="hidden" id="areaEditId" />
+          <div class="form-row">
+            <div class="form-group"><label for="areaName">Nama Wilayah</label><input type="text" id="areaName" required placeholder="Contoh: Kecamatan Barat" /></div>
+            <div class="form-group"><label for="areaColor">Warna Polygon</label><input type="color" id="areaColor" value="#2563eb" /></div>
+          </div>
+          <div class="filter-bar">
+            <button type="submit" class="btn btn-primary btn-sm">Simpan Wilayah</button>
+            <button type="button" id="btnDrawPolygonForArea" class="btn btn-outline btn-sm">&#11040; Gambar Polygon di Peta</button>
+          </div>
+        </form>
+        <div id="areaListContainer" style="margin-top:14px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="cableModal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Simpan / Edit Jalur Kabel Fiber</h3>
+        <button type="button" class="btn-close" id="closeCableModalBtn">&times;</button>
+      </div>
+      <form id="cableForm" class="modal-body">
+        <input type="hidden" id="cableEditId" />
+        <div class="form-row">
+          <div class="form-group"><label for="cableName">Nama / Kode Jalur</label><input type="text" id="cableName" required /></div>
+          <div class="form-group"><label for="cableType">Tipe Kabel</label><select id="cableType"><option value="backbone">Backbone (24-96 Core)</option><option value="distribution">Distribusi (6-24 Core)</option><option value="dropcore">DropCore (1-4 Core)</option></select></div>
+          <div class="form-group"><label for="cableCores">Jumlah Core</label><input type="number" id="cableCores" value="12" min="1" /></div>
+          <div class="form-group"><label for="cableColor">Warna Garis</label><input type="color" id="cableColor" value="#2563eb" /></div>
+        </div>
+        <div class="form-group"><label for="cableNotes">Catatan Jalur</label><input type="text" id="cableNotes" /></div>
+        <div class="modal-footer">
+          <button type="button" id="cancelCableModalBtn" class="btn btn-outline">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Jalur Kabel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="importModal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <h3>Import Data ke ISP Maps</h3>
+        <button type="button" class="btn-close" id="closeImportModalBtn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="oms-tabs">
+          <button type="button" class="oms-tab-btn active" id="impTabExcel">&#128202; Import Excel / GMaps</button>
+          <button type="button" class="oms-tab-btn" id="impTabKmz">&#127757; Import KMZ / KML</button>
+          <button type="button" class="oms-tab-btn" id="impTabBackup">&#128190; Import Backup JSON</button>
+        </div>
+        <div id="impPanelExcel">
+          <div class="form-row">
+            <div class="form-group"><label for="importTargetType">Kategori Target</label><select id="importTargetType"><option value="customer">Pelanggan</option><option value="odp">ODP</option><option value="odc">ODC</option><option value="pop">POP</option></select></div>
+            <div class="form-group"><label for="importAreaId">Wilayah Default</label><select id="importAreaId"><option value="">Auto / None</option></select></div>
+          </div>
+          <div class="form-group"><label for="importExcelFile">File Excel (.xlsx/.xls/.csv)</label><input type="file" id="importExcelFile" accept=".xlsx,.xls,.csv" /></div>
+          <div id="importExcelStatus" class="text-sm text-muted"></div>
+          <div class="modal-footer">
+            <button type="button" id="btnDownloadInvalidRows" class="btn btn-danger-outline btn-sm hidden">Download Baris Gagal</button>
+            <button type="button" id="btnRunImportExcel" class="btn btn-primary btn-sm">Proses Import Excel</button>
+          </div>
+        </div>
+        <div id="impPanelKmz" class="hidden">
+          <div class="form-group"><label for="importKmzFile">File KMZ / KML (.kmz, .kml)</label><input type="file" id="importKmzFile" accept=".kmz,.kml" /></div>
+          <div id="importKmzStatus" class="text-sm text-muted"></div>
+          <div class="modal-footer">
+            <button type="button" id="btnRunImportKmz" class="btn btn-primary btn-sm">Proses Import KMZ/KML</button>
+          </div>
+        </div>
+        <div id="impPanelBackup" class="hidden">
+          <div class="form-group"><label for="importMapsJsonFile">File Backup JSON Peta / Unified OMS (.json)</label><input type="file" id="importMapsJsonFile" accept=".json" /></div>
+          <div class="form-group"><label for="importMapsJsonMode">Mode Import</label><select id="importMapsJsonMode"><option value="merge">Merge (Gabungkan tanpa hapus)</option><option value="replace">Replace (Timpa data peta)</option></select></div>
+          <div id="importJsonStatus" class="text-sm text-muted"></div>
+          <div class="modal-footer">
+            <button type="button" id="btnRunImportJson" class="btn btn-primary btn-sm">Import Backup ke Server</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="markerIconsModal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <h3>Pengaturan Ikon Marker Peta Kustom</h3>
+        <button type="button" class="btn-close" id="closeMarkerIconsBtn">&times;</button>
+      </div>
+      <div id="markerIconsBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="layerAssetModal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <h3 id="layerAssetModalTitle">Daftar Aset pada Layer</h3>
+        <button type="button" class="btn-close" id="closeLayerAssetModalBtn">&times;</button>
+      </div>
+      <div id="layerAssetModalBody" class="modal-body table-responsive" style="max-height:460px; overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <div id="backupEmailModal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Kirim Backup ISP Maps ke Email</h3>
+        <button type="button" class="btn-close" id="closeBackupEmailBtn">&times;</button>
+      </div>
+      <form id="backupEmailForm" class="modal-body">
+        <div class="form-group"><label for="backupEmailTo">Email Tujuan</label><input type="email" id="backupEmailTo" required placeholder="admin@isp.com" /></div>
+        <div class="modal-footer">
+          <button type="button" id="cancelBackupEmailBtn" class="btn btn-outline">Batal</button>
+          <button type="submit" class="btn btn-primary">Kirim Email Backup</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS: POP DEVICE INVENTORY ==================== -->
+  <div id="popDeviceModal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card modal-card-xl">
+      <div class="modal-header">
+        <h3 id="popDeviceModalTitle">Tambah / Edit Perangkat POP</h3>
+        <button type="button" class="btn-close" id="closePopDeviceModalBtn">&times;</button>
+      </div>
+      <form id="popDeviceForm" class="modal-body">
+        <div class="oms-tabs" id="popModalTabs">
+          <button type="button" class="oms-tab-btn active" data-pop-tab="basic">1. Dasar</button>
+          <button type="button" class="oms-tab-btn" data-pop-tab="network">2. Jaringan</button>
+          <button type="button" class="oms-tab-btn" data-pop-tab="location">3. Lokasi &amp; Rak</button>
+          <button type="button" class="oms-tab-btn" data-pop-tab="hardware">4. Spesifikasi</button>
+          <button type="button" class="oms-tab-btn" data-pop-tab="lifecycle">5. Siklus Hidup</button>
+          <button type="button" class="oms-tab-btn" data-pop-tab="docs">6. Catatan &amp; Foto</button>
+        </div>
+        <input type="hidden" id="pdEditId" />
+        <div class="pop-tab-pane" data-pop-pane="basic">
+          <div class="form-row-3">
+            <div class="form-group"><label for="pdPopId">Lokasi POP *</label><select id="pdPopId" required></select></div>
+            <div class="form-group"><label for="pdName">Nama Perangkat *</label><input type="text" id="pdName" required /></div>
+            <div class="form-group">
+              <label for="pdCategory">Kategori *</label>
+              <select id="pdCategory">
+                <option value="Router">Router</option><option value="OLT">OLT</option><option value="Switch">Switch</option>
+                <option value="Server">Server</option><option value="UPS">UPS</option><option value="Rectifier">Rectifier</option>
+                <option value="Battery">Battery</option><option value="Media Converter">Media Converter</option>
+                <option value="Firewall">Firewall</option><option value="Perangkat lainnya">Perangkat lainnya</option>
+              </select>
+            </div>
+            <div class="form-group"><label for="pdVendor">Vendor / Merk</label><input type="text" id="pdVendor" /></div>
+            <div class="form-group"><label for="pdModel">Model / Seri</label><input type="text" id="pdModel" /></div>
+            <div class="form-group"><label for="pdSerial">Serial Number</label><input type="text" id="pdSerial" /></div>
+            <div class="form-group"><label for="pdAssetTag">Asset Tag</label><input type="text" id="pdAssetTag" /></div>
+            <div class="form-group"><label for="pdInvStatus">Status Inventory</label><select id="pdInvStatus"><option value="Active">Active</option><option value="Maintenance">Maintenance</option><option value="Spare">Spare</option><option value="Retired">Retired</option></select></div>
+            <div class="form-group"><label for="pdMonStatus">Status Monitoring</label><select id="pdMonStatus"><option value="Unknown">Unknown</option><option value="Online">Online</option><option value="Offline">Offline</option></select></div>
+          </div>
+        </div>
+        <div class="pop-tab-pane hidden" data-pop-pane="network">
+          <div class="form-row-3">
+            <div class="form-group"><label for="pdIp">Management IP</label><input type="text" id="pdIp" /></div>
+            <div class="form-group"><label for="pdMac">MAC Address</label><input type="text" id="pdMac" /></div>
+            <div class="form-group"><label for="pdSubnet">Subnet Mask</label><input type="text" id="pdSubnet" /></div>
+            <div class="form-group"><label for="pdGateway">Gateway</label><input type="text" id="pdGateway" /></div>
+            <div class="form-group"><label for="pdVlan">Management VLAN</label><input type="text" id="pdVlan" /></div>
+            <div class="form-group"><label for="pdHostname">Hostname</label><input type="text" id="pdHostname" /></div>
+            <div class="form-group"><label for="pdProtocol">Protokol Akses</label><input type="text" id="pdProtocol" placeholder="Winbox / SSH / HTTP" /></div>
+            <div class="form-group"><label for="pdPort">Port Akses</label><input type="number" id="pdPort" /></div>
+            <div class="form-group"><label for="pdFirmware">Firmware</label><input type="text" id="pdFirmware" /></div>
+          </div>
+        </div>
+        <div class="pop-tab-pane hidden" data-pop-pane="location">
+          <div class="form-row-3">
+            <div class="form-group"><label for="pdRoom">Ruangan</label><input type="text" id="pdRoom" /></div>
+            <div class="form-group"><label for="pdRack">Rak</label><input type="text" id="pdRack" /></div>
+            <div class="form-group"><label for="pdUnit">Posisi U</label><input type="text" id="pdUnit" /></div>
+          </div>
+        </div>
+        <div class="pop-tab-pane hidden" data-pop-pane="hardware">
+          <div class="form-row">
+            <div class="form-group"><label for="pdCpu">CPU</label><input type="text" id="pdCpu" /></div>
+            <div class="form-group"><label for="pdRam">RAM</label><input type="text" id="pdRam" /></div>
+            <div class="form-group"><label for="pdStorage">Storage / Battery Cap</label><input type="text" id="pdStorage" /></div>
+            <div class="form-group"><label for="pdPortCap">Kapasitas Port / Power</label><input type="text" id="pdPortCap" /></div>
+          </div>
+          <div class="form-group"><label for="pdHwNotes">Catatan Hardware</label><textarea id="pdHwNotes" rows="2"></textarea></div>
+        </div>
+        <div class="pop-tab-pane hidden" data-pop-pane="lifecycle">
+          <div class="form-row-3">
+            <div class="form-group"><label for="pdInstallDate">Tanggal Pasang</label><input type="date" id="pdInstallDate" /></div>
+            <div class="form-group"><label for="pdPurchaseDate">Tanggal Beli</label><input type="date" id="pdPurchaseDate" /></div>
+            <div class="form-group"><label for="pdWarranty">Garansi Hingga</label><input type="date" id="pdWarranty" /></div>
+            <div class="form-group"><label for="pdSupplier">Supplier</label><input type="text" id="pdSupplier" /></div>
+            <div class="form-group"><label for="pdPic">Teknisi PIC</label><input type="text" id="pdPic" /></div>
+          </div>
+        </div>
+        <div class="pop-tab-pane hidden" data-pop-pane="docs">
+          <div class="form-group"><label for="pdPhotoUrl">URL Foto Perangkat</label><input type="text" id="pdPhotoUrl" placeholder="https://..." /></div>
+          <div class="form-group"><label for="pdDesc">Deskripsi Umum</label><textarea id="pdDesc" rows="2"></textarea></div>
+          <div class="form-group"><label for="pdMaintNotes">Catatan Maintenance</label><textarea id="pdMaintNotes" rows="2"></textarea></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="cancelPopDeviceBtn" class="btn btn-outline">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Perangkat POP</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="popDeviceDetailModal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <h3 id="popDetailModalTitle">Detail Perangkat POP</h3>
+        <button type="button" class="btn-close" id="closePopDetailBtn">&times;</button>
+      </div>
+      <div id="popDetailModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="popMaintModal" class="modal-backdrop modal-overlay hidden no-print">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Catat Maintenance Perangkat POP</h3>
+        <button type="button" class="btn-close" id="closePopMaintBtn">&times;</button>
+      </div>
+      <form id="popMaintForm" class="modal-body">
+        <input type="hidden" id="pmDeviceId" /><input type="hidden" id="pmPopId" />
+        <div class="form-row">
+          <div class="form-group"><label for="pmDate">Tanggal</label><input type="date" id="pmDate" required /></div>
+          <div class="form-group"><label for="pmType">Jenis Maintenance</label><select id="pmType"><option value="Preventive">Preventive</option><option value="Corrective">Corrective / Perbaikan</option><option value="Firmware">Update Firmware</option><option value="Inspection">Inspeksi Rutin</option></select></div>
+          <div class="form-group"><label for="pmTech">Nama Teknisi</label><input type="text" id="pmTech" required /></div>
+          <div class="form-group"><label for="pmResult">Hasil</label><input type="text" id="pmResult" value="Normal / Selesai" required /></div>
+        </div>
+        <div class="form-group"><label for="pmNextDate">Jadwal Berikutnya</label><input type="date" id="pmNextDate" /></div>
+        <div class="form-group"><label for="pmDesc">Deskripsi Pekerjaan</label><textarea id="pmDesc" rows="2" required></textarea></div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary">Simpan Maintenance</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Core Scripts & Modular Frontends -->
+  <script src="/js/core/api.js?v=20261130c"></script>
+  <script src="/js/core/auth.js?v=20261130c"></script>
+  <script src="/js/core/router.js?v=20261130c"></script>
+  <script src="/js/core/dashboard.js?v=20261130c"></script>
+  <script src="/js/core/settings.js?v=20261130c"></script>
+  <script src="/js/inventory/inventory.module.js?v=20261130c"></script>
+  <script src="/js/maps/pop-inventory.module.js?v=20261130c"></script>
+  <script src="/js/maps/maps.module.js?v=20261130c"></script>
+  <script src="/js/core/main.js?v=20261130c"></script>
+</body>
+</html>
