@@ -112,7 +112,7 @@
 
   function isPlatformAdmin() {
     const u = getUser();
-    return Boolean(u && (u.is_platform_admin || String(u.username || '').toLowerCase() === 'superadmin'));
+    return Boolean(u && (u.is_platform_admin || isSuperadmin() || String(u.username || '').toLowerCase() === 'superadmin'));
   }
 
   function getRoleLabel(role) {

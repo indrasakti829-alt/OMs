@@ -488,14 +488,34 @@
     hint.textContent = it ? `Stok gudang saat ini: ${it.current_stock} ${it.unit} (Minimum: ${it.min_stock})` : '';
   }
 
-  function renderTxItemOptions(preserveSelected = true) {
+  function renderTxItemOptions(preserveSelected = true, autoSelectSingle = false) {
     const sel = document.getElementById('tx-item');
     if (!sel) return;
     const prev = preserveSelected ? sel.value : '';
-    sel.innerHTML = cachedItems
-      .map((i) => `<option value="${i.id}">[${esc(i.sku)}] ${esc(i.name)} (Stok: ${i.current_stock} ${esc(i.unit)})</option>`)
-      .join('');
-    if (prev && cachedItems.some((i) => String(i.id) === String(prev))) sel.value = prev;
+    const keyword = (document.getElementById('tx-item-search')?.value || '').trim().toLowerCase();
+    const filtered = cachedItems.filter((i) => {
+      if (!keyword) return true;
+      return (
+        (i.sku || '').toLowerCase().includes(keyword) ||
+        (i.name || '').toLowerCase().includes(keyword) ||
+        (i.category || '').toLowerCase().includes(keyword)
+      );
+    });
+
+    if (filtered.length === 0) {
+      sel.innerHTML = '<option value="">-- Barang tidak ditemukan --</option>';
+    } else {
+      const placeholder = keyword ? `-- Pilih Barang (${filtered.length} ditemukan) --` : '-- Pilih Barang --';
+      sel.innerHTML = `<option value="">${placeholder}</option>` + filtered
+        .map((i) => `<option value="${i.id}">[${esc(i.sku)}] ${esc(i.name)} — Stok: ${i.current_stock} ${esc(i.unit)}</option>`)
+        .join('');
+    }
+
+    if (autoSelectSingle && keyword && filtered.length === 1) {
+      sel.value = String(filtered[0].id);
+    } else if (prev && filtered.some((i) => String(i.id) === String(prev))) {
+      sel.value = prev;
+    }
     updateSelectedTxStockHint();
   }
 
@@ -1004,7 +1024,7 @@
       document.getElementById('item-min-stock').value = it.min_stock;
       document.getElementById('item-price').value = it.price || 0;
       const ns = document.getElementById('item-notif-mode');
-      if (ns) ns.value = it.notif_mode || 'all';
+      if (ns) ns.value = (it.notif_mode === 'off' ? 'none' : it.notif_mode) || 'all';
       document.getElementById('initial-stock-group')?.classList.add('hidden');
     } else {
       document.getElementById('item-modal-title').textContent = 'Tambah Barang Baru';
@@ -1028,10 +1048,12 @@
 
   global.handleChangeItemNotifMode = async function (id, notif_mode) {
     try {
-      await api(`/api/items/${id}/notif-mode`, { method: 'PUT', body: JSON.stringify({ notif_mode }) });
+      const normalized = notif_mode === 'off' ? 'none' : (notif_mode || 'all');
+      await api(`/api/items/${id}/notif-mode`, { method: 'PUT', body: JSON.stringify({ notif_mode: normalized }) });
       const t = cachedItems.find((i) => Number(i.id) === Number(id));
-      if (t) t.notif_mode = notif_mode;
+      if (t) t.notif_mode = normalized;
       updateLowStockNotifications(cachedItems);
+      renderDailyStatsCards();
       toast('Preferensi notifikasi barang disimpan.');
     } catch (err) {
       toast(err.message, 'error');
@@ -1637,6 +1659,7 @@
         populateReasonOptions(val);
       });
     });
+    document.getElementById('tx-item-search')?.addEventListener('input', () => renderTxItemOptions(true, true));
     document.getElementById('tx-item')?.addEventListener('change', updateSelectedTxStockHint);
     document.getElementById('tx-reason')?.addEventListener('change', updateSellPriceFieldVisibility);
     document.getElementById('tx-quantity')?.addEventListener('input', updateSellTotalHint);

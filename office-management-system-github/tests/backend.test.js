@@ -203,3 +203,37 @@ test('RBAC Matrix: override role, custom user permissions, _permissionsResolved 
   assert.equal(perms.ALL_PERMISSIONS.includes('approvals.review'), true);
   assert.equal(perms.ALL_PERMISSIONS.includes('customers_folder.delete'), true);
 });
+
+test('OLT CLI & HTML Parser: redaman PON 1-8 terbaca akurat dan tidak tercemar tanggal', () => {
+  const cliSample = [
+    'OLT(config)# show onu-info all',
+    '0/1:1  Online  aa:bb:cc:dd:ee:01  Pelanggan-PON1  2026-12-03',
+    '0/2:1  Online  aa:bb:cc:dd:ee:02  Pelanggan-PON2  2026-12-03',
+    '0/3:2  Online  aa:bb:cc:dd:ee:03  Pelanggan-PON3  2026-12-03',
+    '0/8:4  Online  aa:bb:cc:dd:ee:08  Pelanggan-PON8  2026-12-03',
+    'OLT(config)# show optical-diag 1',
+    '1  45.1  3.30  12.2  2.10  -18.42',
+    'OLT(config)# show optical-diag 2',
+    '1  44.8  3.31  11.5  2.05  -21.65',
+    'OLT(config)# show optical-diag 3',
+    '0/2  43.0  3.29  10.8  2.12  -24.10',
+    'OLT(config)# show optical-diag 8',
+    '8/4  42.5  3.30  11.0  2.01  -26.75',
+  ].join('\n');
+
+  const parsed = oltService.parseVendorOnusFromCli(cliSample, 8);
+  const byMac = Object.fromEntries(parsed.map((o) => [o.mac, o]));
+  assert.equal(byMac['AA:BB:CC:DD:EE:01'].ponPort, 'PON 1');
+  assert.equal(byMac['AA:BB:CC:DD:EE:01'].rxPowerDbm, -18.42);
+  assert.equal(byMac['AA:BB:CC:DD:EE:02'].ponPort, 'PON 2');
+  assert.equal(byMac['AA:BB:CC:DD:EE:02'].rxPowerDbm, -21.65);
+  assert.equal(byMac['AA:BB:CC:DD:EE:03'].ponPort, 'PON 3');
+  assert.equal(byMac['AA:BB:CC:DD:EE:03'].rxPowerDbm, -24.1);
+  assert.equal(byMac['AA:BB:CC:DD:EE:08'].ponPort, 'PON 8');
+  assert.equal(byMac['AA:BB:CC:DD:EE:08'].rxPowerDbm, -26.75);
+
+  const htmlSample = '<table><tr><td>2/1</td><td>aa:bb:cc:dd:ee:22</td><td>CUST-22</td><td>2026-12-03</td><td>-22.35 dBm</td></tr></table>';
+  const htmlParsed = oltService.parseVendorOnusFromHtml(htmlSample, 8, '2');
+  assert.equal(htmlParsed[0].ponPort, 'PON 2');
+  assert.equal(htmlParsed[0].rxPowerDbm, -22.35);
+});

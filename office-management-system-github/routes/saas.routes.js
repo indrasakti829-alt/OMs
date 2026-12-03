@@ -14,6 +14,7 @@ const {
   writeActivityLog,
 } = require('../middleware/auth');
 const { requirePermission } = require('../middleware/rbac');
+const { normalizeRole } = require('../config/permissions');
 
 async function isPlatformAdmin(username) {
   if (!supabase || !username) return false;
@@ -307,9 +308,9 @@ router.post(
 
 // ==================== PLATFORM ADMIN SAAS PANEL (/api/admin/saas/*) ====================
 async function requirePlatformAdminMiddleware(req, res, next) {
-  const ok = await isPlatformAdmin(req.user?.username);
+  const ok = normalizeRole(req.user?.role) === 'superadmin' || (await isPlatformAdmin(req.user?.username));
   if (!ok) {
-    return res.status(403).json({ error: 'Hanya Platform Admin yang dapat mengakses panel SaaS ini' });
+    return res.status(403).json({ error: 'Hanya Platform Admin / Super Admin yang dapat mengakses panel SaaS ini' });
   }
   next();
 }

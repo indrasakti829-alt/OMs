@@ -309,7 +309,7 @@
         </div>
         <div class="sidebar-brand-text">
           <h4>KERJAKU</h4>
-          <span class="sidebar-subtitle">Inventory &amp; ISP Maps</span>
+          <span class="sidebar-subtitle">Office Management System</span>
         </div>
         <button
           type="button"
@@ -675,8 +675,11 @@
 
               <div class="form-group">
                 <label for="tx-item">Pilih Barang</label>
-                <select id="tx-item" required></select>
-                <small id="tx-item-stock-hint" class="form-hint"></small>
+                <input type="text" id="tx-item-search" class="tx-item-search" placeholder="&#128269; Cari barang (SKU / nama / kategori)..." autocomplete="off" />
+                <select id="tx-item" required>
+                  <option value="">-- Pilih Barang --</option>
+                </select>
+                <small id="tx-item-stock-hint" class="form-hint">Pilih barang untuk melihat sisa stok saat ini.</small>
               </div>
 
               <div class="form-row">
@@ -2812,7 +2815,41 @@
           </div>
         </div>
         <div id="impPanelKmz" class="hidden">
-          <div class="form-group"><label for="importKmzFile">File KMZ / KML (.kmz, .kml)</label><input type="file" id="importKmzFile" accept=".kmz,.kml" /></div>
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="importKmzPointTarget">Target Aset Titik (Point)</label>
+              <select id="importKmzPointTarget">
+                <option value="auto">Auto-deteksi (Nama / Folder)</option>
+                <option value="pop">POP</option>
+                <option value="odc">ODC</option>
+                <option value="odp">ODP</option>
+                <option value="customer">Pelanggan (FTTH)</option>
+                <option value="pole">Joint Closure</option>
+                <option value="tiang">Tiang</option>
+                <option value="spare_cable">Spare Kabel</option>
+                <option value="skip">Abaikan Titik</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="importKmzLineTarget">Target Jalur Kabel (Line)</label>
+              <select id="importKmzLineTarget">
+                <option value="auto">Auto-deteksi Tipe Kabel</option>
+                <option value="backbone">Kabel Backbone (24-96 Core)</option>
+                <option value="distribution">Kabel Distribusi (6-24 Core)</option>
+                <option value="dropcore">Kabel DropCore (1-4 Core)</option>
+                <option value="skip">Abaikan Jalur Garis</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="importKmzAreaId">Wilayah Default</label>
+              <select id="importKmzAreaId"><option value="">Auto / None</option></select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="importKmzFile">File KMZ / KML dari Google Earth (.kmz, .kml)</label>
+            <input type="file" id="importKmzFile" accept=".kmz,.kml" />
+            <small class="text-muted text-sm">Mendukung Google Earth (MultiGeometry, Folder, Point, LineString, gx:Track, Polygon). Anda dapat memilih tipe aset secara massal atau atur/plot per baris.</small>
+          </div>
           <div id="importKmzProgressWrap" class="bnm-import-progress hidden">
             <div class="bnm-import-progress-head">
               <span id="importKmzProgressText" class="bnm-import-progress-label">Memproses KMZ/KML...</span>
@@ -2822,9 +2859,29 @@
               <div id="importKmzProgressBar" class="bnm-import-progress-bar" style="width:0%;"></div>
             </div>
           </div>
-          <div id="importKmzStatus" class="text-sm text-muted"></div>
+          <div id="importKmzStatus" class="text-sm text-muted" style="margin-bottom:8px;"></div>
+          <div id="importKmzPreviewSection" class="hidden" style="margin-bottom:10px;">
+            <div class="card-header-flex" style="margin-bottom:6px;">
+              <strong id="importKmzSummaryText" class="text-sm">0 item terbaca</strong>
+              <label class="perm-check-item" style="margin:0;"><input type="checkbox" id="importKmzSelectAll" checked /> Pilih Semua</label>
+            </div>
+            <div class="table-responsive" style="max-height:240px; overflow-y:auto;">
+              <table class="table table-sm">
+                <thead>
+                  <tr>
+                    <th style="width:32px;"></th>
+                    <th>Nama &amp; Folder</th>
+                    <th>Geometri</th>
+                    <th>Plot Sebagai Aset</th>
+                  </tr>
+                </thead>
+                <tbody id="importKmzPreviewBody"></tbody>
+              </table>
+            </div>
+          </div>
           <div class="modal-footer">
-            <button type="button" id="btnRunImportKmz" class="btn btn-primary btn-sm">Proses Import KMZ/KML</button>
+            <button type="button" id="btnRunImportKmz" class="btn btn-outline btn-sm">&#128269; Baca / Preview KMZ</button>
+            <button type="button" id="btnConfirmImportKmz" class="btn btn-primary btn-sm" disabled>Plot / Import Terpilih ke Peta</button>
           </div>
         </div>
         <div id="impPanelBackup" class="hidden">

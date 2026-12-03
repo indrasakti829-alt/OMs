@@ -109,6 +109,7 @@
     lastFilteredOnus: [],
     parsedImportRows: [],
     lastImportInvalidRows: [],
+    parsedKmzItems: [],
     data: {
       areas: [],
       pops: [],
@@ -2744,72 +2745,566 @@
     }
   }
 
+  function getKmlElementsByLocalName(root, localName) {
+    if (!root) return [];
+    const target = String(localName || '').toLowerCase();
+    return Array.from(root.getElementsByTagName('*')).filter((n) => {
+      const ln = (n.localName || String(n.nodeName || '').split(':').pop() || '').toLowerCase();
+      return ln === target;
+    });
+  }
+
+  function getDirectKmlChildText(el, localName) {
+    if (!el || !el.children) return '';
+    const target = String(localName || '').toLowerCase();
+    for (const ch of Array.from(el.children)) {
+      const ln = (ch.localName || String(ch.nodeName || '').split(':').pop() || '').toLowerCase();
+      if (ln === target) return String(ch.textContent || '').trim();
+    }
+    return '';
+  }
+
+  function getKmlFolderPath(pm) {
+    const names = [];
+    let cur = pm?.parentElement;
+    while (cur) {
+      const ln = (cur.localName || String(cur.nodeName || '').split(':').pop() || '').toLowerCase();
+      if (ln === 'folder') {
+        const fn = getDirectKmlChildText(cur, 'name');
+        if (fn) names.unshift(fn);
+      }
+      cur = cur.parentElement;
+    }
+    return names.join(' / ');
+  }
+
+  function parseKmlXmlSafe(kmlText) {
+    const parser = new DOMParser();
+    let doc = parser.parseFromString(kmlText, 'text/xml');
+    if (doc.getElementsByTagName('parsererror').length > 0) {
+      const sanitized = String(kmlText || '').replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
+      doc = parser.parseFromString(sanitized, 'text/xml');
+      if (doc.getElementsByTagName('parsererror').length > 0) {
+        doc = parser.parseFromString(sanitized, 'text/html');
+      }
+    }
+    return doc;
+  }
+
+  function parseKmlCoordPairs(rawText, spacePairsOnly = false) {
+    const tokens = String(rawText || '').trim().split(/\s+/).filter(Boolean);
+    const out = [];
+    if (spacePairsOnly) {
+      // gx:coord format: "lng lat alt" per element or groups
+      for (let i = 0; i + 1 < tokens.length; i += 3) {
+        const lng = parseFloat(tokens[i]);
+        const lat = parseFloat(tokens[i + 1]);
+        if (!Number.isNaN(lat) && !Number.isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+          out.push([lat, lng]);
+        }
+      }
+      return out;
+    }
+    for (const tok of tokens) {
+      const parts = tok.split(',');
+      if (parts.length < 2) continue;
+      const lng = parseFloat(parts[0]);
+      const lat = parseFloat(parts[1]);
+      if (!Number.isNaN(lat) && !Number.isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+        out.push([lat, lng]);
+      }
+    }
+    return out;
+  }
+
+  function detectKmzPointCategory(name, folder, desc) {
+    const hay = `${name} ${folder} ${desc}`;
+    if (/\bpop\b/i.test(hay)) return 'pop';
+    if (/\bodc\b/i.test(hay)) return 'odc';
+    if (/\bodp\b/i.test(hay)) return 'odp';
+    if (/joint\s*closure|joint\s*box|\bjb\b|\bjc\b/i.test(hay)) return 'pole';
+    if (/tiang|\bpole\b/i.test(hay)) return 'tiang';
+    if (/spare|cadangan|coil/i.test(hay)) return 'spare_cable';
+    return 'customer';
+  }
+
+  function detectKmzCableType(name, folder, desc) {
+    const hay = `${name} ${folder} ${desc}`;
+    if (/backbone|feeder|utama/i.test(hay)) return 'backbone';
+    if (/drop|dropcore|\bsr\b/i.test(hay)) return 'dropcore';
+    return 'distribution';
+  }
+
+  function resolveKmzItemTarget(item) {
+    if (item.geomType === 'point') {
+      const mode = document.getElementById('importKmzPointTarget')?.value || 'auto';
+      return mode === 'auto' ? detectKmzPointCategory(item.name, item.folder, item.desc) : mode;
+    }
+    if (item.geomType === 'line') {
+      const mode = document.getElementById('importKmzLineTarget')?.value || 'auto';
+      return mode === 'auto' ? detectKmzCableType(item.name, item.folder, item.desc) : mode;
+    }
+    return 'area';
+  }
+
+  function renderKmzPreviewTable() {
+    const sec = document.getElementById('importKmzPreviewSection');
+    const tbody = document.getElementById('importKmzPreviewBody');
+    const sumEl = document.getElementById('importKmzSummaryText');
+    const btnConfirm = document.getElementById('btnConfirmImportKmz');
+    const selAll = document.getElementById('importKmzSelectAll');
+    if (!sec || !tbody) return;
+
+    const items = state.parsedKmzItems || [];
+    if (items.length === 0) {
+      sec.classList.add('hidden');
+      if (btnConfirm) btnConfirm.disabled = true;
+      return;
+    }
+
+    sec.classList.remove('hidden');
+    const ptsCnt = items.filter((x) => x.geomType === 'point').length;
+    const lineCnt = items.filter((x) => x.geomType === 'line').length;
+    const polyCnt = items.filter((x) => x.geomType === 'polygon').length;
+    const activeCnt = items.filter((x) => x.checked && x.target !== 'skip').length;
+    if (sumEl) {
+      sumEl.textContent = `${items.length} item (${ptsCnt} titik, ${lineCnt} jalur, ${polyCnt} poligon) — ${activeCnt} siap diplot`;
+    }
+    if (selAll) selAll.checked = items.length > 0 && items.every((x) => x.checked);
+    if (btnConfirm) {
+      btnConfirm.disabled = activeCnt === 0;
+      btnConfirm.textContent = `Plot / Import ${activeCnt} Item ke Peta`;
+    }
+
+    const pointOpts = [
+      ['pop', 'POP'],
+      ['odc', 'ODC'],
+      ['odp', 'ODP'],
+      ['customer', 'Pelanggan'],
+      ['pole', 'Joint Closure'],
+      ['tiang', 'Tiang'],
+      ['spare_cable', 'Spare Kabel'],
+      ['skip', 'Abaikan'],
+    ];
+    const lineOpts = [
+      ['backbone', 'Kabel Backbone'],
+      ['distribution', 'Kabel Distribusi'],
+      ['dropcore', 'Kabel DropCore'],
+      ['skip', 'Abaikan'],
+    ];
+    const polyOpts = [
+      ['area', 'Batas Wilayah (Polygon)'],
+      ['skip', 'Abaikan'],
+    ];
+
+    tbody.innerHTML = items.slice(0, 400).map((it, idx) => {
+      const opts = it.geomType === 'point' ? pointOpts : it.geomType === 'line' ? lineOpts : polyOpts;
+      const geomInfo = it.geomType === 'point'
+        ? `Titik (${it.lat.toFixed(5)}, ${it.lng.toFixed(5)})`
+        : it.geomType === 'line'
+          ? `Jalur (${it.coords.length} ttk, ${it.lengthM}m)`
+          : `Poligon (${it.coords.length} ttk)`;
+      return `<tr>
+        <td><input type="checkbox" class="kmz-row-cb" data-kmz-idx="${idx}" ${it.checked ? 'checked' : ''} /></td>
+        <td>
+          <strong>${esc(it.name)}</strong>
+          ${it.folder ? `<div class="text-sm text-muted">${esc(it.folder)}</div>` : ''}
+        </td>
+        <td class="text-sm">${esc(geomInfo)}</td>
+        <td>
+          <select class="kmz-row-target sa-plan-input" data-kmz-idx="${idx}">
+            ${opts.map(([v, lbl]) => `<option value="${v}"${it.target === v ? ' selected' : ''}>${esc(lbl)}</option>`).join('')}
+          </select>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  function extractKmlNetworkLinkHrefs(doc) {
+    const hrefs = [];
+    const seen = new Set();
+    getKmlElementsByLocalName(doc, 'NetworkLink').forEach((nl) => {
+      const candidates = [
+        ...getKmlElementsByLocalName(nl, 'Link').flatMap((l) => getKmlElementsByLocalName(l, 'href')),
+        ...getKmlElementsByLocalName(nl, 'Url').flatMap((u) => getKmlElementsByLocalName(u, 'href')),
+        ...getKmlElementsByLocalName(nl, 'href'),
+      ];
+      candidates.forEach((hEl) => {
+        const raw = (hEl.textContent || '').trim();
+        if (raw && !seen.has(raw)) {
+          seen.add(raw);
+          hrefs.push(raw);
+        }
+      });
+    });
+    return hrefs;
+  }
+
+  function findZipEntryCaseInsensitive(zip, basePath, relPath) {
+    if (!zip || !relPath) return null;
+    const cleanRel = relPath.replace(/\\/g, '/').replace(/^\.\//, '');
+    const baseDir = basePath && basePath.includes('/') ? basePath.slice(0, basePath.lastIndexOf('/') + 1) : '';
+    const parts = (baseDir + cleanRel).split('/');
+    const stack = [];
+    parts.forEach((p) => {
+      if (!p || p === '.') return;
+      if (p === '..') stack.pop();
+      else stack.push(p);
+    });
+    const resolved = stack.join('/');
+    const entries = Object.keys(zip.files).filter((n) => !zip.files[n].dir);
+    const matchExact = entries.find((n) => n.toLowerCase() === resolved.toLowerCase())
+      || entries.find((n) => n.toLowerCase() === cleanRel.toLowerCase())
+      || entries.find((n) => n.toLowerCase().endsWith('/' + cleanRel.toLowerCase()));
+    return matchExact || null;
+  }
+
+  function base64ToUint8Array(b64) {
+    const bin = atob(b64);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  }
+
+  async function fetchRemoteKmlOrKmz(url) {
+    // 1. Coba lewat proxy server (/api/maps/fetch-kml) agar bebas CORS & mendukung KMZ/KML
+    if (typeof api === 'function') {
+      try {
+        const res = await api(`/api/maps/fetch-kml?url=${encodeURIComponent(url)}`);
+        if (res && res.ok) return res;
+      } catch (err) {
+        // Jika endpoint belum ada (404) atau mode preview statis, lanjut fallback fetch langsung
+        const msg = String(err?.message || '');
+        if (!msg.includes('404') && !msg.toLowerCase().includes('tidak ditemukan') && !msg.toLowerCase().includes('failed to fetch')) {
+          throw err;
+        }
+      }
+    }
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} saat mengunduh NetworkLink`);
+    const buf = new Uint8Array(await resp.arrayBuffer());
+    const isZip = buf.length >= 2 && buf[0] === 0x50 && buf[1] === 0x4b;
+    if (isZip) {
+      return { ok: true, kind: 'kmz', uint8: buf, finalUrl: resp.url || url };
+    }
+    const text = new TextDecoder('utf-8').decode(buf);
+    return { ok: true, kind: 'kml', kmlText: text, finalUrl: resp.url || url };
+  }
+
+  async function collectKmlPlacemarksRecursive({ kmlText, zip, basePath, baseUrl, depth, visited, placemarks, networkLinks, failedLinks }) {
+    if (!kmlText) return;
+    const doc = parseKmlXmlSafe(kmlText);
+    const pms = getKmlElementsByLocalName(doc, 'Placemark');
+    pms.forEach((pm) => placemarks.push(pm));
+
+    const hrefs = extractKmlNetworkLinkHrefs(doc);
+    hrefs.forEach((h) => networkLinks.push(h));
+
+    // Jika file KMZ memiliki banyak .kml dan doc.kml tidak punya Placemark maupun NetworkLink, baca semua .kml lain di arsip
+    if (zip && depth === 0 && pms.length === 0 && hrefs.length === 0) {
+      const otherKmls = Object.keys(zip.files).filter((n) => !zip.files[n].dir && n.toLowerCase().endsWith('.kml') && n !== basePath);
+      for (const extraName of otherKmls.slice(0, 20)) {
+        if (visited.has(`zip:${extraName.toLowerCase()}`)) continue;
+        visited.add(`zip:${extraName.toLowerCase()}`);
+        const extraText = await zip.files[extraName].async('text');
+        await collectKmlPlacemarksRecursive({
+          kmlText: extraText, zip, basePath: extraName, baseUrl, depth: depth + 1, visited, placemarks, networkLinks, failedLinks,
+        });
+      }
+    }
+
+    if (depth >= 2 || hrefs.length === 0) return;
+
+    for (const rawHref of hrefs.slice(0, 15)) {
+      let resolvedHref = rawHref;
+      if (baseUrl && !/^(https?:|file:|data:|[a-zA-Z]:[\\/])/i.test(rawHref)) {
+        try { resolvedHref = new URL(rawHref, baseUrl).href; } catch {}
+      }
+      const visitKey = zip && !/^https?:/i.test(resolvedHref) ? `zip:${basePath || ''}:${resolvedHref}` : resolvedHref;
+      if (visited.has(visitKey)) continue;
+      visited.add(visitKey);
+
+      if (/^file:/i.test(resolvedHref) || /^[a-zA-Z]:[\\/]/.test(resolvedHref)) {
+        failedLinks.push({ href: resolvedHref, reason: 'Path file lokal komputer pengirim tidak dapat diakses browser.' });
+        continue;
+      }
+
+      if (/^https?:/i.test(resolvedHref)) {
+        try {
+          setImportProgress('importKmz', 20, `Mengunduh tautan NetworkLink...`);
+          const remote = await fetchRemoteKmlOrKmz(resolvedHref);
+          if (remote.kind === 'kmz') {
+            if (typeof JSZip === 'undefined') {
+              failedLinks.push({ href: resolvedHref, reason: 'JSZip belum dimuat untuk membuka KMZ NetworkLink.' });
+              continue;
+            }
+            const bytes = remote.uint8 || base64ToUint8Array(remote.base64);
+            const subZip = await JSZip.loadAsync(bytes);
+            const subNames = Object.keys(subZip.files).filter((n) => !subZip.files[n].dir);
+            const subKml = subNames.find((n) => n.toLowerCase() === 'doc.kml')
+              || subNames.find((n) => n.toLowerCase().endsWith('.kml'));
+            if (subKml) {
+              const subText = await subZip.files[subKml].async('text');
+              await collectKmlPlacemarksRecursive({
+                kmlText: subText, zip: subZip, basePath: subKml, baseUrl: remote.finalUrl || resolvedHref,
+                depth: depth + 1, visited, placemarks, networkLinks, failedLinks,
+              });
+            }
+          } else if (remote.kmlText) {
+            await collectKmlPlacemarksRecursive({
+              kmlText: remote.kmlText, zip: null, basePath: '', baseUrl: remote.finalUrl || resolvedHref,
+              depth: depth + 1, visited, placemarks, networkLinks, failedLinks,
+            });
+          }
+        } catch (err) {
+          failedLinks.push({ href: resolvedHref, reason: err?.message || 'Gagal mengunduh tautan online' });
+        }
+        continue;
+      }
+
+      // Path relatif di dalam arsip KMZ yang sama
+      if (zip) {
+        const entryName = findZipEntryCaseInsensitive(zip, basePath, resolvedHref);
+        if (!entryName) {
+          failedLinks.push({ href: resolvedHref, reason: 'File referensi tidak ditemukan di dalam arsip KMZ.' });
+          continue;
+        }
+        if (entryName.toLowerCase().endsWith('.kmz')) {
+          const subBytes = await zip.files[entryName].async('uint8array');
+          const subZip = await JSZip.loadAsync(subBytes);
+          const subNames = Object.keys(subZip.files).filter((n) => !subZip.files[n].dir);
+          const subKml = subNames.find((n) => n.toLowerCase() === 'doc.kml')
+            || subNames.find((n) => n.toLowerCase().endsWith('.kml'));
+          if (subKml) {
+            const subText = await subZip.files[subKml].async('text');
+            await collectKmlPlacemarksRecursive({
+              kmlText: subText, zip: subZip, basePath: subKml, baseUrl: '',
+              depth: depth + 1, visited, placemarks, networkLinks, failedLinks,
+            });
+          }
+        } else {
+          const subText = await zip.files[entryName].async('text');
+          await collectKmlPlacemarksRecursive({
+            kmlText: subText, zip, basePath: entryName, baseUrl: '',
+            depth: depth + 1, visited, placemarks, networkLinks, failedLinks,
+          });
+        }
+      }
+    }
+  }
+
   async function runKmzImport() {
     const file = document.getElementById('importKmzFile')?.files?.[0];
     if (!file) return toast('Pilih file KMZ/KML terlebih dahulu.', 'error');
     const statusEl = document.getElementById('importKmzStatus');
+    state.parsedKmzItems = [];
 
-    setImportProgress('importKmz', 10, `Membaca arsip "${file.name}"...`);
-    let kmlText = '';
-    if (file.name.toLowerCase().endsWith('.kmz') && typeof JSZip !== 'undefined') {
-      const zip = await JSZip.loadAsync(file);
-      const kmlName = Object.keys(zip.files).find((n) => n.toLowerCase().endsWith('.kml'));
-      if (kmlName) kmlText = await zip.files[kmlName].async('text');
-    } else {
-      kmlText = await file.text();
-    }
-    if (!kmlText) {
-      setImportProgress('importKmz', 100, 'File KML di dalam arsip tidak ditemukan.', 'error');
-      return toast('File KML di dalam arsip tidak ditemukan.', 'error');
-    }
+    try {
+      setImportProgress('importKmz', 10, `Membaca arsip "${file.name}"...`);
+      let kmlText = '';
+      let rootZip = null;
+      let rootKmlPath = '';
+      if (file.name.toLowerCase().endsWith('.kmz')) {
+        if (typeof JSZip === 'undefined') {
+          setImportProgress('importKmz', 100, 'Library JSZip belum dimuat. Coba refresh halaman.', 'error');
+          return toast('Library JSZip belum dimuat.', 'error');
+        }
+        rootZip = await JSZip.loadAsync(file);
+        const allNames = Object.keys(rootZip.files).filter((n) => !rootZip.files[n].dir);
+        rootKmlPath = allNames.find((n) => n.toLowerCase() === 'doc.kml')
+          || allNames.find((n) => n.toLowerCase().endsWith('.kml'))
+          || '';
+        if (rootKmlPath) kmlText = await rootZip.files[rootKmlPath].async('text');
+      } else {
+        kmlText = await file.text();
+      }
+      if (!kmlText) {
+        setImportProgress('importKmz', 100, 'File KML di dalam arsip KMZ tidak ditemukan.', 'error');
+        if (statusEl) statusEl.textContent = 'File KML di dalam arsip KMZ tidak ditemukan.';
+        return toast('File KML di dalam arsip tidak ditemukan.', 'error');
+      }
 
-    setImportProgress('importKmz', 25, 'Mengurai placemark & koordinat KML...');
-    const doc = new DOMParser().parseFromString(kmlText, 'text/xml');
-    const placemarks = Array.from(doc.querySelectorAll('Placemark'));
-    if (doc.querySelector('NetworkLink') && placemarks.length === 0) {
-      const msg = 'File KML berupa NetworkLink (tautan online). Export ulang KML penuh dari Google My Maps.';
-      setImportProgress('importKmz', 100, msg, 'warn');
+      setImportProgress('importKmz', 25, 'Mengurai placemark & koordinat KML...');
+      const placemarks = [];
+      const networkLinks = [];
+      const failedLinks = [];
+      const visited = new Set();
+      if (rootKmlPath) visited.add(`zip:${rootKmlPath.toLowerCase()}`);
+
+      await collectKmlPlacemarksRecursive({
+        kmlText,
+        zip: rootZip,
+        basePath: rootKmlPath,
+        baseUrl: '',
+        depth: 0,
+        visited,
+        placemarks,
+        networkLinks,
+        failedLinks,
+      });
+
+      if (placemarks.length === 0 && networkLinks.length > 0) {
+        const linkSummary = failedLinks.length
+          ? ` (${failedLinks[0].reason})`
+          : '';
+        const msg = `File KML ini hanya berisi tautan NetworkLink${linkSummary}. Di Google Earth / My Maps: klik kanan folder isinya lalu pilih "Save Place As..." (atau saat export My Maps, JANGAN centang "Keep data up to date with network link KML").`;
+        setImportProgress('importKmz', 100, msg, 'warn');
+        if (statusEl) statusEl.textContent = msg;
+        renderKmzPreviewTable();
+        return toast('NetworkLink tidak dapat dimuat otomatis. Cek panduan di status import.', 'warning');
+      }
+      if (placemarks.length === 0) {
+        const msg = 'Tidak ditemukan Placemark (titik/jalur/poligon) di dalam file KMZ/KML ini.';
+        setImportProgress('importKmz', 100, msg, 'warn');
+        if (statusEl) statusEl.textContent = msg;
+        renderKmzPreviewTable();
+        return;
+      }
+
+      const parsed = [];
+      const totalPm = Math.max(1, placemarks.length);
+      for (let i = 0; i < placemarks.length; i++) {
+        const pm = placemarks[i];
+        const name = getDirectKmlChildText(pm, 'name') || `Placemark ${i + 1}`;
+        const rawDesc = getDirectKmlChildText(pm, 'description');
+        const desc = rawDesc.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        const folder = getKmlFolderPath(pm);
+
+        // 1. Points (termasuk MultiGeometry)
+        getKmlElementsByLocalName(pm, 'Point').forEach((ptEl) => {
+          const coordEl = getKmlElementsByLocalName(ptEl, 'coordinates')[0];
+          const pairs = parseKmlCoordPairs(coordEl?.textContent || '');
+          if (pairs.length > 0) {
+            const [lat, lng] = pairs[0];
+            const item = { geomType: 'point', name, folder, desc, lat, lng, checked: true, target: 'auto' };
+            item.target = resolveKmzItemTarget(item);
+            if (item.target === 'skip') item.checked = false;
+            parsed.push(item);
+          }
+        });
+
+        // 2. LineStrings (termasuk MultiGeometry)
+        getKmlElementsByLocalName(pm, 'LineString').forEach((lnEl) => {
+          const coordEl = getKmlElementsByLocalName(lnEl, 'coordinates')[0];
+          const coords = parseKmlCoordPairs(coordEl?.textContent || '');
+          if (coords.length >= 2) {
+            const item = { geomType: 'line', name, folder, desc, coords, lengthM: calcPolylineMeters(coords), checked: true, target: 'auto' };
+            item.target = resolveKmzItemTarget(item);
+            if (item.target === 'skip') item.checked = false;
+            parsed.push(item);
+          }
+        });
+
+        // 3. gx:Track (Google Earth GPS tracks)
+        getKmlElementsByLocalName(pm, 'Track').forEach((trEl) => {
+          const gxCoords = getKmlElementsByLocalName(trEl, 'coord').map((c) => c.textContent.trim()).join(' ');
+          const coords = parseKmlCoordPairs(gxCoords, true);
+          if (coords.length >= 2) {
+            const item = { geomType: 'line', name, folder, desc, coords, lengthM: calcPolylineMeters(coords), checked: true, target: 'auto' };
+            item.target = resolveKmzItemTarget(item);
+            if (item.target === 'skip') item.checked = false;
+            parsed.push(item);
+          }
+        });
+
+        // 4. Polygons (Batas Wilayah)
+        getKmlElementsByLocalName(pm, 'Polygon').forEach((pgEl) => {
+          const coordEl = getKmlElementsByLocalName(pgEl, 'coordinates')[0];
+          const coords = parseKmlCoordPairs(coordEl?.textContent || '');
+          if (coords.length >= 3) {
+            parsed.push({ geomType: 'polygon', name, folder, desc, coords, checked: true, target: 'area' });
+          }
+        });
+
+        if ((i + 1) % 30 === 0 || i === placemarks.length - 1) {
+          const pct = 25 + Math.round(((i + 1) / totalPm) * 70);
+          setImportProgress('importKmz', pct, `Mengurai placemark ${i + 1}/${totalPm}...`);
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+
+      state.parsedKmzItems = parsed;
+      renderKmzPreviewTable();
+      if (parsed.length === 0) {
+        const msg = 'Placemark ditemukan, tetapi tidak ada koordinat Point/LineString/Polygon yang valid.';
+        setImportProgress('importKmz', 100, msg, 'warn');
+        if (statusEl) statusEl.textContent = msg;
+      } else {
+        const msg = `Berhasil membaca ${parsed.length} objek dari "${file.name}". Atur kategori aset lalu klik "Plot / Import ke Peta".`;
+        setImportProgress('importKmz', 100, msg, 'success');
+        if (statusEl) statusEl.textContent = msg;
+      }
+    } catch (err) {
+      const msg = `Gagal membaca file KMZ/KML: ${err?.message || 'Format tidak didukung'}`;
+      setImportProgress('importKmz', 100, msg, 'error');
       if (statusEl) statusEl.textContent = msg;
-      return;
+      toast(msg, 'error');
     }
+  }
 
-    let pts = 0, lines = 0;
-    const totalPm = Math.max(1, placemarks.length);
-    for (let i = 0; i < placemarks.length; i++) {
-      const pm = placemarks[i];
-      const name = pm.querySelector('name')?.textContent?.trim() || 'Placemark';
-      const pointCoords = pm.querySelector('Point > coordinates')?.textContent?.trim();
-      const lineCoords = pm.querySelector('LineString > coordinates')?.textContent?.trim();
-      if (pointCoords) {
-        const [lng, lat] = pointCoords.split(',').map(Number);
-        if (Number.isFinite(lat) && Number.isFinite(lng)) {
-          const isOdp = /odp/i.test(name);
-          const isPop = /pop/i.test(name);
-          const isOdc = /odc/i.test(name);
-          const key = isPop ? 'pops' : isOdc ? 'odcs' : isOdp ? 'odps' : 'customers';
-          state.data[key].push({ id: genId('kml'), code: name.slice(0, 18), name, lat, lng, status: 'active' });
-          pts++;
-        }
-      } else if (lineCoords) {
-        const coords = lineCoords.split(/\s+/).map((p) => p.split(',').map(Number)).filter((arr) => Number.isFinite(arr[1]) && Number.isFinite(arr[0])).map(([lng, lat]) => [lat, lng]);
-        if (coords.length >= 2) {
-          state.data.cables.push({ id: genId('kbl'), name, type: 'distribution', points: coords, coords, estLengthM: calcPolylineMeters(coords), coreCount: 12 });
-          lines++;
-        }
-      }
-      if ((i + 1) % 20 === 0 || i === placemarks.length - 1) {
-        const kmzPct = 25 + Math.round(((i + 1) / totalPm) * 65);
-        setImportProgress('importKmz', kmzPct, `Memproses placemark ${i + 1}/${totalPm}...`);
-        await new Promise((r) => setTimeout(r, 0));
-      }
-    }
+  function confirmKmzImport() {
+    const selected = (state.parsedKmzItems || []).filter((x) => x.checked && x.target !== 'skip');
+    if (selected.length === 0) return toast('Pilih minimal 1 item untuk diplot ke peta.', 'error');
+    const chosenArea = document.getElementById('importKmzAreaId')?.value || '';
+    const canManageArea = OMS.auth.hasPermission('maps.area.manage');
 
-    setImportProgress('importKmz', 95, 'Menyinkronkan ke server...');
-    if (statusEl) statusEl.textContent = `Berhasil import ${pts} titik aset dan ${lines} jalur kabel.`;
+    let pts = 0, lines = 0, areasAdded = 0;
+    selected.forEach((it) => {
+      const areaVal = chosenArea || '';
+      if (it.geomType === 'point') {
+        const key = CATEGORY_PLURAL[it.target] || 'customers';
+        if (!Array.isArray(state.data[key])) state.data[key] = [];
+        state.data[key].push({
+          id: genId('kml'),
+          code: String(it.name || '').slice(0, 20),
+          name: it.name,
+          area: areaVal,
+          lat: it.lat,
+          lng: it.lng,
+          description: it.desc || '',
+          notes: it.folder ? `Import Google Earth (${it.folder})` : 'Import KMZ/KML',
+          status: 'active',
+        });
+        pts++;
+      } else if (it.geomType === 'line') {
+        const cType = ['backbone', 'distribution', 'dropcore'].includes(it.target) ? it.target : 'distribution';
+        const stCfg = CABLE_STYLE_MAP[cType] || CABLE_STYLE_MAP.distribution;
+        state.data.cables.push({
+          id: genId('kbl'),
+          name: it.name,
+          type: cType,
+          area: areaVal,
+          points: it.coords,
+          coords: it.coords,
+          estLengthM: it.lengthM || calcPolylineMeters(it.coords),
+          coreCount: cType === 'backbone' ? 24 : cType === 'dropcore' ? 1 : 12,
+          color: stCfg.color,
+          notes: it.desc || '',
+        });
+        lines++;
+      } else if (it.geomType === 'polygon' && it.target === 'area' && canManageArea) {
+        state.data.areas.push({
+          id: genId('area'),
+          code: String(it.name || '').slice(0, 6).toUpperCase(),
+          name: it.name,
+          color: '#2563eb',
+          description: it.desc || '',
+          polygon: it.coords,
+        });
+        areasAdded++;
+      }
+    });
+
     scheduleSync(true);
+    state.pendingFitAfterImport = true;
     renderAll();
-    setImportProgress('importKmz', 100, `Import KMZ/KML selesai: ${pts} titik & ${lines} jalur.`, 'success');
-    toast(`Berhasil import ${pts} titik dan ${lines} jalur dari KMZ/KML!`);
+    if (OMS.router.getCurrentView() === 'maps-network') {
+      state.pendingFitAfterImport = false;
+      fitBoundsToVisible();
+    }
+    document.getElementById('importModal')?.classList.add('hidden');
+    const summary = `Berhasil plot ${pts} titik, ${lines} jalur kabel${areasAdded ? `, ${areasAdded} wilayah` : ''} dari KMZ/KML!`;
+    toast(summary);
   }
 
   // ==================== ASSET & OLT & AREA & CUSTOM ICON MODALS (BNM WORKFLOW) ====================
@@ -4397,12 +4892,26 @@
       if (!OMS.auth.hasPermission('maps.import')) {
         return toast('Akses ditolak: Anda tidak memiliki izin import data peta.', 'error');
       }
+      const areaOptsHtml = '<option value="">Auto / None</option>' + getAccessibleAreasList().map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
       const sel = document.getElementById('importAreaId');
-      if (sel) sel.innerHTML = '<option value="">Auto / None</option>' + getAccessibleAreasList().map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
+      if (sel) sel.innerHTML = areaOptsHtml;
+      const kmzAreaSel = document.getElementById('importKmzAreaId');
+      if (kmzAreaSel) kmzAreaSel.innerHTML = areaOptsHtml;
       state.parsedImportRows = [];
       state.lastImportInvalidRows = [];
+      state.parsedKmzItems = [];
       const fInp = document.getElementById('importExcelFile');
       if (fInp) fInp.value = '';
+      const kmzInp = document.getElementById('importKmzFile');
+      if (kmzInp) kmzInp.value = '';
+      const kmzSt = document.getElementById('importKmzStatus');
+      if (kmzSt) kmzSt.textContent = '';
+      document.getElementById('importKmzPreviewSection')?.classList.add('hidden');
+      const btnConfirmKmz = document.getElementById('btnConfirmImportKmz');
+      if (btnConfirmKmz) {
+        btnConfirmKmz.disabled = true;
+        btnConfirmKmz.textContent = 'Plot / Import Terpilih ke Peta';
+      }
       const fLbl = document.getElementById('importFileNameLabel');
       if (fLbl) fLbl.innerHTML = '&#128196; Pilih file Excel (.xlsx / .xls / .csv)';
       const stEl = document.getElementById('importExcelStatus');
@@ -4443,6 +4952,38 @@
     document.getElementById('btnConfirmImportExcel')?.addEventListener('click', confirmExcelImport);
     document.getElementById('btnDownloadInvalidRows')?.addEventListener('click', downloadInvalidImportExcel);
     document.getElementById('btnRunImportKmz')?.addEventListener('click', runKmzImport);
+    document.getElementById('btnConfirmImportKmz')?.addEventListener('click', confirmKmzImport);
+    document.getElementById('importKmzFile')?.addEventListener('change', () => {
+      if (document.getElementById('importKmzFile')?.files?.[0]) runKmzImport();
+    });
+    const refreshKmzTargets = (geomType) => {
+      (state.parsedKmzItems || []).forEach((it) => {
+        if (it.geomType === geomType) {
+          it.target = resolveKmzItemTarget(it);
+          it.checked = it.target !== 'skip';
+        }
+      });
+      renderKmzPreviewTable();
+    };
+    document.getElementById('importKmzPointTarget')?.addEventListener('change', () => refreshKmzTargets('point'));
+    document.getElementById('importKmzLineTarget')?.addEventListener('change', () => refreshKmzTargets('line'));
+    document.getElementById('importKmzSelectAll')?.addEventListener('change', (e) => {
+      const checked = Boolean(e.target.checked);
+      (state.parsedKmzItems || []).forEach((it) => { it.checked = checked; });
+      renderKmzPreviewTable();
+    });
+    document.getElementById('importKmzPreviewBody')?.addEventListener('change', (e) => {
+      const idx = parseInt(e.target.getAttribute('data-kmz-idx') || '-1', 10);
+      const item = state.parsedKmzItems?.[idx];
+      if (!item) return;
+      if (e.target.classList.contains('kmz-row-cb')) {
+        item.checked = Boolean(e.target.checked);
+      } else if (e.target.classList.contains('kmz-row-target')) {
+        item.target = e.target.value;
+        item.checked = item.target !== 'skip';
+      }
+      renderKmzPreviewTable();
+    });
     document.getElementById('btnRunImportJson')?.addEventListener('click', async () => {
       const f = document.getElementById('importMapsJsonFile')?.files?.[0];
       if (!f) return toast('Pilih file JSON terlebih dahulu.', 'error');

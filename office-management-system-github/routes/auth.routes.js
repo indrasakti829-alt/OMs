@@ -36,7 +36,7 @@ async function buildSessionContext(userRow) {
 
   let subscription = null;
   let workspace = null;
-  let isPlatformAdmin = false;
+  let isPlatformAdmin = normalizedRole === 'superadmin';
 
   if (supabase) {
     try {

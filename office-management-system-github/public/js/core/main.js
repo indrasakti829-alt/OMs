@@ -271,7 +271,7 @@
         if (badge) {
           badge.className = cloudOk ? 'badge badge-in' : 'badge badge-warning';
           badge.textContent = cloudOk
-            ? '🟢 Terhubung ke Server & Supabase Cloud'
+            ? '🟢 Sudah Terhubung Gess'
             : data.placeholderDetected
             ? '⚠️ Isi SUPABASE_URL & Key asli di file .env (masih contoh)'
             : data.supabaseConfigured

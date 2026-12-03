@@ -127,7 +127,7 @@ async function triggerLowStockWaIfNeeded(wsId, updatedItem) {
     if (!waCfg.enabled || !waCfg.wa_numbers) return;
     const itemPrefs = await getConfigJsonFromLogs(wsId, 'ITEM_NOTIF_PREFS', {});
     const mode = itemPrefs[String(updatedItem.id)] || 'all';
-    if (mode === 'off') return;
+    if (mode === 'off' || mode === 'none') return;
 
     const stock = Number(updatedItem.current_stock || 0);
     const minStock = Number(updatedItem.min_stock || 0);
@@ -176,10 +176,13 @@ router.get(
     ]);
     if (error) return res.status(500).json({ error: error.message });
 
-    const enriched = (items || []).map((it) => ({
-      ...it,
-      notif_mode: notifPrefs[String(it.id)] || 'all',
-    }));
+    const enriched = (items || []).map((it) => {
+      const rawMode = notifPrefs[String(it.id)] || 'all';
+      return {
+        ...it,
+        notif_mode: rawMode === 'off' ? 'none' : rawMode,
+      };
+    });
     res.json(enriched);
   })
 );
@@ -288,7 +291,10 @@ router.put(
   asyncHandler(async (req, res) => {
     const id = String(req.params.id);
     const wsId = req.user.workspace_id || 1;
-    const mode = ['all', 'zero_only', 'off'].includes(req.body?.notif_mode) ? req.body.notif_mode : 'all';
+    const raw = String(req.body?.notif_mode || 'all').trim();
+    const mode = raw === 'off' || raw === 'none'
+      ? 'none'
+      : (raw === 'zero_only' ? 'zero_only' : 'all');
     const prefs = await getConfigJsonFromLogs(wsId, 'ITEM_NOTIF_PREFS', {});
     prefs[id] = mode;
     await saveConfigJsonToLogs(req.user, wsId, 'ITEM_NOTIF_PREFS', prefs);

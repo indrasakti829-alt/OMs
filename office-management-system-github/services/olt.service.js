@@ -542,7 +542,14 @@ function parseVendorOnusFromJson(text, ponCount = 2) {
   }
 }
 
-function parseVendorOnusFromHtml(html, ponCount = 2) {
+function extractValidRxDbmList(text) {
+  if (!text) return [];
+  return [...String(text).matchAll(/(?:^|[\s:=|(])(-\d{1,2}(?:\.\d{1,4})?)(?=\s*(?:dBm)?(?:\s|$|[|;,)]))/gi)]
+    .map((m) => parseFloat(m[1]))
+    .filter((v) => Number.isFinite(v) && v <= -3 && v >= -45);
+}
+
+function parseVendorOnusFromHtml(html, ponCount = 2, defaultPon = '') {
   if (!html) return [];
   const jsonOnus = parseVendorOnusFromJson(html, ponCount);
   if (jsonOnus.length > 0) return jsonOnus;
@@ -557,12 +564,15 @@ function parseVendorOnusFromHtml(html, ponCount = 2) {
     const identifier = macMatch ? macMatch[1] : (snMatch ? snMatch[1] : '');
     if (!identifier) return;
 
-    const onuIdMatch = cleanText.match(/\b(\d+\/\d+\/(\d+):\d+)\b/);
+    const onuIdMatch = cleanText.match(/\b(\d+\/(\d+)(?:\/(\d+))?:(\d+))\b/);
     const ponMatch = cleanText.match(/(?:EPON|GPON|gpon-onu_|PON)\s*(?:\d+\/)*(\d+)/i);
-    const ponNum = onuIdMatch ? onuIdMatch[2] : (ponMatch ? ponMatch[1] : String((idx % ponCount) + 1));
+    const ponNum = onuIdMatch
+      ? String(parseInt(onuIdMatch[3] || onuIdMatch[2], 10))
+      : (ponMatch ? String(parseInt(ponMatch[1], 10)) : (defaultPon || String((idx % ponCount) + 1)));
 
-    const negNums = [...cleanText.matchAll(/(-\d{1,2}(?:\.\d{1,2})?)\s*(?:dBm)?/gi)].map((m) => parseFloat(m[1]));
-    const rxPowerDbm = negNums.length > 0 ? negNums[negNums.length - 1] : -20.0;
+    const negNums = extractValidRxDbmList(cleanText);
+    const hasRx = negNums.length > 0;
+    const rxPowerDbm = hasRx ? negNums[negNums.length - 1] : -20.0;
 
     const cells = (rowHtml.match(/<td[\s\S]*?<\/td>/gi) || []).map((td) => td.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
     const candidateName =
@@ -584,6 +594,8 @@ function parseVendorOnusFromHtml(html, ponCount = 2) {
       ponPort: `PON ${ponNum}`,
       mac: macMatch ? identifier.toUpperCase().replace(/-/g, ':') : identifier.toUpperCase(),
       rxPowerDbm: !isNaN(rxPowerDbm) ? rxPowerDbm : -20.0,
+      _hasRx: hasRx,
+      _hasPon: Boolean(onuIdMatch || ponMatch || defaultPon),
       status: /offline|down|los|dyinggasp/i.test(cleanText) ? 'Offline' : 'Online',
     });
   });
@@ -597,9 +609,10 @@ function parseVendorOnusFromHtml(html, ponCount = 2) {
       if (onus.some((o) => o.mac === mac)) return;
 
       const idx = onus.length;
-      const rxMatch = line.match(/(-\d{1,2}(?:\.\d{1,2})?)/);
+      const negNums = extractValidRxDbmList(line);
+      const hasRx = negNums.length > 0;
       const ponMatch = line.match(/(?:EPON|GPON|PON)\s*(?:\d+\/)*(\d+)/i);
-      const ponNum = ponMatch ? ponMatch[1] : String((idx % ponCount) + 1);
+      const ponNum = ponMatch ? String(parseInt(ponMatch[1], 10)) : (defaultPon || String((idx % ponCount) + 1));
       const quoted = [...line.matchAll(/['"]([^'"]{2,40})['"]/g)].map((m) => m[1].trim());
       const candidateName =
         quoted.find((q) => !q.includes(macMatch[1]) && !/^-\d/.test(q) && !/^(online|offline|up|down|\d+)$/i.test(q)) ||
@@ -611,7 +624,9 @@ function parseVendorOnusFromHtml(html, ponCount = 2) {
         name: candidateName,
         ponPort: `PON ${ponNum}`,
         mac,
-        rxPowerDbm: rxMatch ? parseFloat(rxMatch[1]) : -20.0,
+        rxPowerDbm: hasRx ? negNums[negNums.length - 1] : -20.0,
+        _hasRx: hasRx,
+        _hasPon: Boolean(ponMatch || defaultPon),
         status: /offline|down|los/i.test(line) ? 'Offline' : 'Online',
       });
     });
@@ -667,6 +682,53 @@ function normalizeCliMac(raw) {
   return clean.replace(/-/g, ':');
 }
 
+function parseCliPonAndOnuIdx(line, currentPon) {
+  // Format 1: 0/2:3, 0/1/2:3, PON0/2:3, EPON0/2:3, GPON0/2:3
+  const colonMatch = line.match(/\b(?:EPON|GPON|PON)?\s*(\d+\/(\d+)(?:\/(\d+))?:(\d+))\b/i);
+  if (colonMatch) {
+    return {
+      rawOnuId: colonMatch[1],
+      ponNum: String(parseInt(colonMatch[3] || colonMatch[2], 10)),
+      onuIdx: String(parseInt(colonMatch[4], 10)),
+    };
+  }
+  // Format 2: 3-part slash at start/token without colon, e.g. 0/2/3 or 1/2/3
+  const threeSlashMatch = line.match(/(?:^|\s)(?:EPON|GPON|PON)?\s*(\d+\/(\d+)\/(\d+))(?=\s|$)/i);
+  if (threeSlashMatch) {
+    return {
+      rawOnuId: threeSlashMatch[1],
+      ponNum: String(parseInt(threeSlashMatch[2], 10)),
+      onuIdx: String(parseInt(threeSlashMatch[3], 10)),
+    };
+  }
+  // Format 3: 2-part slash, e.g. 2/3 or 0/2/3 at start of line
+  const twoSlashMatch = line.match(/^\s*(?:EPON|GPON|PON)?\s*(\d+)\/(\d+)\b/i);
+  if (twoSlashMatch) {
+    const p1 = parseInt(twoSlashMatch[1], 10);
+    const p2 = parseInt(twoSlashMatch[2], 10);
+    // Jika diawali "0/1" di dalam konteks show optical-diag <N> dengan currentPon > 1, p2 bisa jadi index ONU, atau p1=PON p2=ONU
+    const ponNum = (p1 === 0 && currentPon && parseInt(currentPon, 10) > 0) ? String(parseInt(currentPon, 10)) : String(p1);
+    return {
+      rawOnuId: `PON0/${ponNum}:${p2}`,
+      ponNum,
+      onuIdx: String(p2),
+    };
+  }
+  // Format 4: Standalone ONU index at start of line inside optical-diag table, e.g. "1  45.2  3.31  12.1  2.1  -19.50" or "ONU 1 ..."
+  const standaloneIdxMatch = line.match(/^\s*(?:ONU\s*[-#:]?\s*)?(\d{1,3})(?=\s+(?:-?\d|\S+\s+-?\d))/i);
+  if (standaloneIdxMatch && currentPon) {
+    const idxNum = parseInt(standaloneIdxMatch[1], 10);
+    if (idxNum >= 1 && idxNum <= 128) {
+      return {
+        rawOnuId: `PON0/${currentPon}:${idxNum}`,
+        ponNum: String(parseInt(currentPon, 10)),
+        onuIdx: String(idxNum),
+      };
+    }
+  }
+  return null;
+}
+
 function parseVendorOnusFromCli(text, ponCount = 8) {
   if (!text) return [];
   const byKey = new Map();
@@ -677,54 +739,62 @@ function parseVendorOnusFromCli(text, ponCount = 8) {
     const line = rawLine.trim();
     if (!line) continue;
 
+    // Deteksi command echoed (mis. "show optical-diag 2" / "show optical-diag epon 0/2") atau header PON
+    const cmdPon = line.match(/show\s+(?:optical-diag|onu-optical|pon\s+optical\S*|onu-info|epon\s+onu\S*|gpon\s+onu\S*)\s+(?:(?:epon|gpon|pon)\s+)?(?:\d+\/)*(\d+)\b/i);
+    if (cmdPon) {
+      currentPon = String(parseInt(cmdPon[1], 10));
+      continue;
+    }
+
     const headerPon = line.match(/(?:epon|gpon|pon|olt)\s*(?:0\/)?(\d+)/i);
     if (headerPon && !/[0-9a-f]{2}[:-][0-9a-f]{2}/i.test(line) && !/[0-9a-f]{4}\.[0-9a-f]{4}/i.test(line)) {
-      currentPon = headerPon[1];
+      currentPon = String(parseInt(headerPon[1], 10));
     }
 
     const macColonMatch = line.match(/\b([0-9A-Fa-f]{2}(?::|-)[0-9A-Fa-f]{2}(?::|-)[0-9A-Fa-f]{2}(?::|-)[0-9A-Fa-f]{2}(?::|-)[0-9A-Fa-f]{2}(?::|-)[0-9A-Fa-f]{2})\b/);
     const macDotMatch = line.match(/\b([0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4})\b/);
     const snMatch = line.match(/\b((?:ZTEG|HWTC|FHTT|CDTC|ALCL|VSOL|HSGQ|GPON)[0-9A-Za-z]{6,12})\b/);
-    const onuIdMatch = line.match(/\b(?:EPON|GPON|PON)?\s*(\d+\/(\d+)(?:\/(\d+))?:(\d+))\b/i);
-    const onuSlashMatch = !onuIdMatch ? line.match(/^\s*(\d+)\/(\d+)\b/) : null;
+    const parsedIds = parseCliPonAndOnuIdx(line, currentPon);
 
     const rawId = macColonMatch ? macColonMatch[1] : (macDotMatch ? macDotMatch[1] : (snMatch ? snMatch[1] : ''));
-    const negNums = [...line.matchAll(/(-\d{1,2}(?:\.\d{1,4})?)\b/g)]
-      .map((m) => parseFloat(m[1]))
-      .filter((v) => v <= -3 && v >= -45);
+    const negNums = extractValidRxDbmList(line);
     const rxPower = negNums.length > 0 ? negNums[negNums.length - 1] : null;
 
     if (!rawId) {
-      if (rxPower !== null) {
-        const lookupKeys = [];
-        if (onuIdMatch) lookupKeys.push(`ID:${onuIdMatch[1].toUpperCase()}`);
-        if (onuSlashMatch) lookupKeys.push(`ID:PON0/${onuSlashMatch[1]}:${onuSlashMatch[2]}`);
+      if (rxPower !== null && parsedIds) {
+        const lookupKeys = [
+          `PON_IDX:${parsedIds.ponNum}:${parsedIds.onuIdx}`,
+          `ID:${parsedIds.rawOnuId.toUpperCase()}`,
+          `ID:PON0/${parsedIds.ponNum}:${parsedIds.onuIdx}`,
+        ];
         for (const lk of lookupKeys) {
-          if (byKey.has(lk)) byKey.get(lk).rxPowerDbm = rxPower;
+          if (byKey.has(lk)) {
+            byKey.get(lk).rxPowerDbm = rxPower;
+            break;
+          }
         }
       }
       continue;
     }
 
     const mac = normalizeCliMac(rawId);
-    const ponNum = onuIdMatch
-      ? (onuIdMatch[3] || onuIdMatch[2])
-      : (onuSlashMatch ? onuSlashMatch[1] : (currentPon || String((byKey.size % Math.max(1, ponCount)) + 1)));
-    const onuId = onuIdMatch
-      ? onuIdMatch[1]
-      : (onuSlashMatch ? `PON0/${onuSlashMatch[1]}:${onuSlashMatch[2]}` : `PON0/${ponNum}:${byKey.size + 1}`);
+    const ponNum = parsedIds
+      ? parsedIds.ponNum
+      : (currentPon || String((byKey.size % Math.max(1, ponCount)) + 1));
+    const onuIdx = parsedIds ? parsedIds.onuIdx : String(byKey.size + 1);
+    const onuId = parsedIds ? parsedIds.rawOnuId : `PON0/${ponNum}:${onuIdx}`;
     const isOffline = /\b(offline|down|los|dyinggasp|inactive|unauth|initial)\b/i.test(line);
 
     const tokens = line.split(/\s+/).filter(Boolean);
     const macIdx = tokens.findIndex((t) => t === rawId);
     let nameToken = '';
-    if (macIdx >= 2 && /^\d+\/\d+$/.test(tokens[0])) {
+    if (macIdx >= 2 && /^\d+\/\d+(?:\/\d+)?(?::\d+)?$/.test(tokens[0])) {
       nameToken = tokens.slice(1, macIdx).join(' ').trim();
     }
     if (!nameToken) {
       nameToken = tokens.find((t) =>
         t !== rawId &&
-        (!onuIdMatch || !t.includes(onuIdMatch[1])) &&
+        (!parsedIds || !t.includes(parsedIds.rawOnuId)) &&
         !/^-?\d+(?:\.\d+)?$/.test(t) &&
         !/^\d+\/\d+(?:\/\d+)?(?::\d+)?$/.test(t) &&
         !/^\d{4}\/\d{2}\/\d{2}$/.test(t) &&
@@ -747,12 +817,16 @@ function parseVendorOnusFromCli(text, ponCount = 8) {
       status: isOffline ? 'Offline' : 'Online',
     };
     if (rxPower !== null) entry.rxPowerDbm = rxPower;
-    if (onuIdMatch || onuSlashMatch) entry.onuId = onuId;
+    if (parsedIds) {
+      entry.onuId = onuId;
+      entry.ponPort = `PON ${ponNum}`;
+    }
     if (nameToken && (entry.name.startsWith('ONU-') || (macIdx >= 2 && nameToken.length > entry.name.length))) {
       entry.name = nameToken;
     }
     byKey.set(mac, entry);
     byKey.set(`ID:${entry.onuId.toUpperCase()}`, entry);
+    byKey.set(`PON_IDX:${ponNum}:${onuIdx}`, entry);
   }
 
   const unique = [];
@@ -805,6 +879,13 @@ function probeTelnetAuth(host, port, username, password, opts = {}) {
       }
       if (brand === 'hsgq' || !brand) {
         const cmds = ['configure', 'terminal length 0', 'show onu-info all'];
+        for (let p = 1; p <= ponCount; p++) {
+          cmds.push(`show optical-diag ${p}`);
+        }
+        return cmds;
+      }
+      if (brand === 'vsol' || brand === 'c-data' || brand === 'cdat') {
+        const cmds = ['terminal length 0', 'show onu info all', 'show onu-info all', 'show epon onu-info'];
         for (let p = 1; p <= ponCount; p++) {
           cmds.push(`show optical-diag ${p}`);
         }
@@ -969,7 +1050,7 @@ async function handleOltSync(body = {}) {
   const isVercel = Boolean(process.env.VERCEL);
   if (shouldUseTelnet(port, brand, protocol) && brand !== 'hioso') {
     const telnet = await probeTelnetAuth(host, port, username, password, {
-      timeoutMs: isVercel ? 7800 : 11500,
+      timeoutMs: isVercel ? 9000 : 22000,
       fetchOnus: true,
       brand,
       ponCount,
@@ -1001,19 +1082,19 @@ async function handleOltSync(body = {}) {
   const queue = ['/'];
   const visited = new Set();
   const cookieJar = [];
-  const deadline = Date.now() + (isVercel ? 6500 : 7500);
+  const deadline = Date.now() + (isVercel ? 8000 : 14000);
 
   let authFailed = false;
   let authOk = false;
   const parsedOnus = [];
-  const seenMacs = new Set();
+  const seenOnuByMac = new Map();
   let formLoginTried = false;
   let addedFallback = false;
 
   const batchLimit = brand === 'hioso' ? 2 : 5;
-  while (queue.length > 0 && visited.size < 25 && Date.now() < deadline) {
+  while (queue.length > 0 && visited.size < 45 && Date.now() < deadline) {
     const batch = [];
-    while (queue.length > 0 && batch.length < batchLimit && visited.size + batch.length < 25) {
+    while (queue.length > 0 && batch.length < batchLimit && visited.size + batch.length < 45) {
       const p = queue.shift();
       if (p && !visited.has(p)) {
         visited.add(p);
@@ -1028,7 +1109,7 @@ async function handleOltSync(body = {}) {
         if (r.statusCode === 401 && /already\s*logout/i.test(r.body || '')) {
           r = await httpGetWithAuth(`${baseUrl}${p}`, username, password, 3000, cookieJar);
         }
-        return r;
+        return { path: p, ...r };
       })
     );
 
@@ -1047,15 +1128,37 @@ async function handleOltSync(body = {}) {
 
         const discovered = discoverOltLinks(resp.body);
         discovered.forEach((lnk) => {
-          if (!visited.has(lnk) && queue.length < 30) queue.push(lnk);
+          if (!visited.has(lnk) && queue.length < 50) queue.push(lnk);
         });
 
-        const found = parseVendorOnusFromHtml(resp.body, ponCount);
+        const ponQueryMatch = String(resp.path || '').match(/[?&](?:pon|pon_id|ponId|port|port_id)=(\d+)/i);
+        const defaultPon = ponQueryMatch ? String(parseInt(ponQueryMatch[1], 10)) : '';
+
+        // Jika halaman ONU/optical tidak memiliki query ?pon= dan HTML menyebut PON selector, antrekan PON 2..ponCount
+        if (!ponQueryMatch && ponCount > 1 && /(?:onu|optical|pon)/i.test(resp.path || '') && /pon/i.test(resp.body || '')) {
+          const sep = String(resp.path).includes('?') ? '&' : '?';
+          const maxPon = Math.min(16, ponCount);
+          for (let p = 2; p <= maxPon; p++) {
+            const ponUrl = `${resp.path}${sep}pon=${p}`;
+            if (!visited.has(ponUrl) && queue.length < 50) queue.push(ponUrl);
+          }
+        }
+
+        const found = parseVendorOnusFromHtml(resp.body, ponCount, defaultPon);
         found.forEach((onu) => {
-          const key = `${onu.mac}|${onu.onuId}`;
-          if (!seenMacs.has(key)) {
-            seenMacs.add(key);
-            parsedOnus.push(onu);
+          const key = onu.mac || onu.onuId;
+          const existing = seenOnuByMac.get(key);
+          if (!existing) {
+            const clean = { ...onu };
+            delete clean._hasRx;
+            delete clean._hasPon;
+            seenOnuByMac.set(key, clean);
+            parsedOnus.push(clean);
+          } else {
+            // Gabungkan redaman asli dari halaman optical PON 2..8 jika halaman daftar sebelumnya hanya memakai default -20.0
+            if (onu._hasRx) existing.rxPowerDbm = onu.rxPowerDbm;
+            if (onu._hasPon && onu.ponPort) existing.ponPort = onu.ponPort;
+            if (onu.status === 'Offline') existing.status = 'Offline';
           }
         });
       }

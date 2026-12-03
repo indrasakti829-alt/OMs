@@ -432,4 +432,87 @@ router.get(
   })
 );
 
+router.get(
+  '/maps/fetch-kml',
+  requirePermission('maps.import'),
+  asyncHandler(async (req, res) => {
+    const targetUrl = String(req.query?.url || '').trim();
+    if (!targetUrl) {
+      return res.status(400).json({ ok: false, error: 'Parameter url wajib diisi' });
+    }
+    let parsed;
+    try {
+      parsed = new URL(targetUrl);
+    } catch {
+      return res.status(400).json({ ok: false, error: 'Format URL NetworkLink tidak valid' });
+    }
+    if (!['http:', 'https:'].includes(parsed.protocol) || oltService.isBlockedHost(parsed.hostname)) {
+      return res.status(400).json({ ok: false, error: 'Host atau protokol URL NetworkLink tidak diizinkan' });
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const resp = await fetch(targetUrl, {
+        redirect: 'follow',
+        headers: {
+          'User-Agent': 'GoogleEarth/7.3 OfficeManagementSystem-Maps/1.0',
+          Accept: 'application/vnd.google-earth.kml+xml, application/vnd.google-earth.kmz, application/xml, text/xml, */*',
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+
+      if (!resp.ok) {
+        return res.status(502).json({
+          ok: false,
+          error: `Server NetworkLink merespons HTTP ${resp.status}. Pastikan tautan bersifat publik (tanpa login).`,
+        });
+      }
+
+      const contentLength = Number(resp.headers.get('content-length') || 0);
+      if (contentLength > 15 * 1024 * 1024) {
+        return res.status(413).json({ ok: false, error: 'Ukuran file NetworkLink melebihi batas 15 MB.' });
+      }
+
+      const buf = Buffer.from(await resp.arrayBuffer());
+      if (buf.length > 15 * 1024 * 1024) {
+        return res.status(413).json({ ok: false, error: 'Ukuran file NetworkLink melebihi batas 15 MB.' });
+      }
+
+      const isZip = buf.length >= 2 && buf[0] === 0x50 && buf[1] === 0x4b;
+      if (isZip) {
+        return res.json({
+          ok: true,
+          kind: 'kmz',
+          base64: buf.toString('base64'),
+          finalUrl: resp.url || targetUrl,
+        });
+      }
+
+      const text = buf.toString('utf8');
+      const head = text.slice(0, 800).toLowerCase();
+      if (head.includes('<!doctype html') || (head.includes('<html') && !head.includes('<kml'))) {
+        return res.status(422).json({
+          ok: false,
+          error: 'Tautan NetworkLink mengembalikan halaman web/login (bukan file KML). Pastikan akses tautan publik atau export ulang sebagai KML/KMZ lokal penuh.',
+        });
+      }
+
+      return res.json({
+        ok: true,
+        kind: 'kml',
+        kmlText: text,
+        finalUrl: resp.url || targetUrl,
+      });
+    } catch (err) {
+      clearTimeout(timer);
+      const msg = err?.name === 'AbortError'
+        ? 'Waktu unduh tautan NetworkLink habis (timeout 12 detik).'
+        : (err?.message || 'Gagal mengunduh tautan NetworkLink');
+      return res.status(502).json({ ok: false, error: msg });
+    }
+  })
+);
+
 module.exports = router;
